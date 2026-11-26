@@ -17,6 +17,9 @@
     ShouldBePromoted BIT NOT NULL
         CONSTRAINT DF_TenantUsers_ShouldBePromoted DEFAULT 0,
 
+    
+    RowVersion ROWVERSION NOT NULL,
+
     CONSTRAINT FK_TenantUsers_Tenants
         FOREIGN KEY (TenantId)
         REFERENCES dbo.Tenants(TenantId),
@@ -27,6 +30,9 @@
 
     CONSTRAINT UQ_TenantUsers_Tenant_User
         UNIQUE (TenantId, UserId),
+
+    CONSTRAINT UQ_TenantUsers_Tenant_Id
+        UNIQUE (TenantId, Id),
 
     CONSTRAINT CK_TenantUsers_UserType
         CHECK (UserType BETWEEN 0 AND 5),

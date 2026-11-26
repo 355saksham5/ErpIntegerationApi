@@ -11,5 +11,6 @@
         public decimal MarginGoldRetailer { get; set; } = 0;
         public decimal MarginSilverRetailer { get; set; } = 0;
         public decimal MarginCustomer { get; set; } = 0;
+        public byte[] RowVersion { get; set; } = [];
     }
 }

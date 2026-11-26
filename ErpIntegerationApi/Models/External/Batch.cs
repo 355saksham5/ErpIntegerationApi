@@ -10,5 +10,6 @@
         public decimal Weight { get; set; }
         public decimal Mrp { get; set; }
         public decimal CostPrice { get; set; } = 0;
+        public byte[] RowVersion { get; set; } = [];
     }
 }
