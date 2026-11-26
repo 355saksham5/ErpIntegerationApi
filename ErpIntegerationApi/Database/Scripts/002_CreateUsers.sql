@@ -1,0 +1,10 @@
+﻿CREATE TABLE dbo.Users
+(
+    MobNo NVARCHAR(15) NOT NULL
+        CONSTRAINT PK_Users PRIMARY KEY,
+
+    Name NVARCHAR(150) NOT NULL,
+
+    Location NVARCHAR(150) NOT NULL
+        CONSTRAINT DF_Users_Location DEFAULT 'Srinagar'
+);

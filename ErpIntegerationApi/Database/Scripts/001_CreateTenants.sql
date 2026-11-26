@@ -1,0 +1,16 @@
+CREATE TABLE dbo.Tenants
+(
+    TenantId UNIQUEIDENTIFIER NOT NULL
+        CONSTRAINT PK_Tenants PRIMARY KEY
+        DEFAULT NEWSEQUENTIALID(),
+
+    Name NVARCHAR(150) NOT NULL,
+
+    Address NVARCHAR(500) NULL,
+
+    IsActive BIT NOT NULL
+        CONSTRAINT DF_Tenants_IsActive DEFAULT 1,
+
+    CONSTRAINT CK_Tenants_Name_NotEmpty
+        CHECK (LEN(LTRIM(RTRIM(Name))) > 0)
+);
