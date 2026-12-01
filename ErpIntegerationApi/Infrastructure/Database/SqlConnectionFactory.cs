@@ -1,26 +1,25 @@
 ﻿using Microsoft.Data.SqlClient;
 
-namespace ErpIntegerationApi.Infrastructure.Database
+namespace ErpIntegerationApi.Infrastructure.Database;
+
+internal class SqlConnectionFactory : IDbConnectionFactory
 {
-    internal class SqlConnectionFactory : IDbConnectionFactory
+    private readonly IConfiguration _configuration;
+
+    public SqlConnectionFactory(IConfiguration configuration)
     {
-        private readonly IConfiguration _configuration;
+        _configuration = configuration;
+    }
 
-        public SqlConnectionFactory(IConfiguration configuration)
-        {
-            _configuration = configuration;
-        }
+    public async Task<SqlConnection> CreateConnectionAsync()
+    {
+        var connectionString =
+            _configuration.GetConnectionString("DefaultConnection");
 
-        public async Task<SqlConnection> CreateConnectionAsync()
-        {
-            var connectionString =
-                _configuration.GetConnectionString("DefaultConnection");
+        var connection = new SqlConnection(connectionString);
 
-            var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
 
-            await connection.OpenAsync();
-
-            return connection;
-        }
+        return connection;
     }
 }

@@ -1,13 +1,18 @@
 ﻿using ErpIntegerationApi.Models.External;
+using System.Data;
 
-namespace ErpIntegerationApi.Repository
+namespace ErpIntegerationApi.Repository;
+
+internal interface IProductRepository
 {
-    internal interface IProductRepository
-    { 
-        public Task<IEnumerable<Product>> GetAllAsync(Guid tenantId);
-        public Task<Product?> GetByIdAsync(Guid tenantId, string productId);
-        public Task<int> CreateAsync(Product product);
-        public Task<bool> UpdateAsync(Product product);
-        public Task<bool> DeleteAsync(Guid tenantId, string productId, byte[] rowVersion);
-    }
+    Task<IEnumerable<Product>> GetAllAsync(Guid tenantId);
+
+    Task<Product?> GetByIdAsync(Guid tenantId, string productId);
+
+    Task<int> CreateAsync(Product product, IDbTransaction? transaction = null);
+
+    Task<bool> UpdateAsync(Product product, IDbTransaction? transaction = null);
+
+    Task<bool> DeleteAsync(Guid tenantId, string productId, byte[] rowVersion,
+        IDbTransaction? transaction = null);
 }

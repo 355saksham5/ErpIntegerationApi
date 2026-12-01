@@ -16,6 +16,8 @@ CREATE TABLE dbo.Categories
     IsActive BIT NOT NULL
         CONSTRAINT DF_Categories_IsActive DEFAULT 1,
 
+    RowVersion ROWVERSION NOT NULL,
+
     CONSTRAINT FK_Categories_Tenants
         FOREIGN KEY (TenantId)
         REFERENCES dbo.Tenants(TenantId),

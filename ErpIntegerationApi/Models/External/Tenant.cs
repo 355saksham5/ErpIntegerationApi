@@ -1,10 +1,9 @@
-﻿namespace ErpIntegerationApi.Models.External
+﻿namespace ErpIntegerationApi.Models.External;
+
+internal class Tenant
 {
-    internal class Tenant
-    {
-        public Guid TenantId { get; set; }
-        public string Name { get; set; }
-        public string Address { get; set; }
-        public bool IsActive { get; set; } = true;  
-    }
+    public Guid TenantId { get; set; }
+    public string Name { get; set; }
+    public string Address { get; set; }
+    public bool IsActive { get; set; } = true;
 }
