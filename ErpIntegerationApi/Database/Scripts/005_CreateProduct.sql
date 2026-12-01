@@ -25,6 +25,8 @@
     IsActive BIT NOT NULL
         CONSTRAINT DF_Products_IsActive DEFAULT 1,
 
+    RowVersion ROWVERSION NOT NULL,
+
     CONSTRAINT PK_Products
         PRIMARY KEY (TenantId, ProductId),
 
@@ -43,7 +45,10 @@
         CHECK (DefaultMetric BETWEEN 0 AND 9),
 
     CONSTRAINT CK_Products_PossibleMetrics_JSON
-        CHECK (ISJSON(PossibleMetrics) = 1),
+        CHECK (
+            ISJSON(PossibleMetrics) = 1
+            AND LEFT(LTRIM(PossibleMetrics), 1) = '['
+        ),
 
     CONSTRAINT CK_Products_ReorderQuantity
         CHECK (ReorderQuantity >= 0),
@@ -51,11 +56,14 @@
     CONSTRAINT CK_Products_ProductSaleTillDate
         CHECK (ProductSaleTillDate >= 0)
 );
+GO
+
+-- Prevent duplicate product names within the same tenant
+CREATE UNIQUE INDEX UX_Products_Tenant_Name
+ON dbo.Products (TenantId, Name);
+GO
 
 -- Tenant-wise category lookup
 CREATE INDEX IX_Products_Tenant_Category
-ON dbo.Products(TenantId, CategoryId);
-
--- Tenant-wise product name lookup
-CREATE INDEX IX_Products_Tenant_Name
-ON dbo.Products(TenantId, Name);
+ON dbo.Products (TenantId, CategoryId);
+GO

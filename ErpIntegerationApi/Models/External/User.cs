@@ -1,10 +1,10 @@
 ﻿using static ErpIntegerationApi.Helpers.Constants;
-namespace ErpIntegerationApi.Models.External
+
+namespace ErpIntegerationApi.Models.External;
+
+internal class User
 {
-    internal class User
-    {
-        public string MobNo { get; set; }
-        public string Name { get; set; }
-        public string Location { get; set; } = DefaultLocation;
-    }
+    public string MobNo { get; set; }
+    public string Name { get; set; }
+    public string Location { get; set; } = DefaultLocation;
 }

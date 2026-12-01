@@ -1,9 +1,8 @@
-﻿using System.Data;
+﻿using Microsoft.Data.SqlClient;
 
-namespace ErpIntegerationApi.Infrastructure.Database
+namespace ErpIntegerationApi.Infrastructure.Database;
+
+public interface IDbConnectionFactory
 {
-    public interface IDbConnectionFactory
-    {
-        IDbConnection CreateConnection();
-    }
+    Task<SqlConnection> CreateConnectionAsync();
 }

@@ -1,23 +1,25 @@
 ﻿using Microsoft.Data.SqlClient;
-using System.Data;
 
-namespace ErpIntegerationApi.Infrastructure.Database
+namespace ErpIntegerationApi.Infrastructure.Database;
+
+internal class SqlConnectionFactory : IDbConnectionFactory
 {
-    internal class SqlConnectionFactory : IDbConnectionFactory
+    private readonly IConfiguration _configuration;
+
+    public SqlConnectionFactory(IConfiguration configuration)
     {
-        private readonly string _connectionString;
+        _configuration = configuration;
+    }
 
-        public SqlConnectionFactory(IConfiguration configuration)
-        {
-            _connectionString =
-                configuration.GetConnectionString("DefaultConnection")
-                ?? throw new InvalidOperationException(
-                    "Database connection string not configured.");
-        }
+    public async Task<SqlConnection> CreateConnectionAsync()
+    {
+        var connectionString =
+            _configuration.GetConnectionString("DefaultConnection");
 
-        public IDbConnection CreateConnection()
-        {
-            return new SqlConnection(_connectionString);
-        }
+        var connection = new SqlConnection(connectionString);
+
+        await connection.OpenAsync();
+
+        return connection;
     }
 }

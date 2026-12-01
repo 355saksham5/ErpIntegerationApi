@@ -11,6 +11,12 @@
   <ItemGroup>
     <None Remove="Database\Scripts\001_CreateTenants.sql" />
     <None Remove="Database\Scripts\004_CreateCategory.sql" />
+    <None Remove="Database\Scripts\008_CreateMarginData.sql" />
+    <None Remove="Database\Scripts\009_CreateBillingLog.sql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Database\Scripts\010_CreateProductUnitConversion.sql" />
   </ItemGroup>
 
   <ItemGroup>
@@ -27,6 +33,8 @@
     <EmbeddedResource Include="Database\Scripts\004_CreateCategory.sql" />
     <EmbeddedResource Include="Database\Scripts\006_CreateBatch.sql" />
     <EmbeddedResource Include="Database\Scripts\007_CreateStock.sql" />
+    <EmbeddedResource Include="Database\Scripts\008_CreateMarginData.sql" />
+    <EmbeddedResource Include="Database\Scripts\009_CreateBillingLog.sql" />
   </ItemGroup>
 
   <ItemGroup>
@@ -41,7 +49,6 @@
   <ItemGroup>
     <Folder Include="Business\" />
     <Folder Include="Middlewares\" />
-    <Folder Include="Repository\" />
   </ItemGroup>
 
 </Project>

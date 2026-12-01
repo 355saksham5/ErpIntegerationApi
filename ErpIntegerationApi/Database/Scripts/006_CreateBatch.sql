@@ -21,6 +21,8 @@ CREATE TABLE dbo.Batches
     CostPrice DECIMAL(18,2) NOT NULL
         CONSTRAINT DF_Batches_CostPrice DEFAULT 0,
 
+    RowVersion ROWVERSION NOT NULL,
+
     -- Tenant relationship
     CONSTRAINT FK_Batches_Products
         FOREIGN KEY (TenantId, ProductId)
