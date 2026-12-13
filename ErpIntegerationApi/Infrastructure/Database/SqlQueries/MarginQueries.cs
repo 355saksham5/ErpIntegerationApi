@@ -20,7 +20,6 @@ internal static class MarginQueries
 
     public const string GetById = @"
             SELECT
-                Id,
                 ProductId,
                 TenantId,
                 MarginAdmin,
@@ -31,8 +30,7 @@ internal static class MarginQueries
                 MarginCustomer,
                 RowVersion
             FROM dbo.ProductMargins
-            WHERE TenantId = @TenantId
-              AND Id = @Id;";
+            WHERE Id = @Id;";
 
     public const string Create = @"
             INSERT INTO dbo.ProductMargins

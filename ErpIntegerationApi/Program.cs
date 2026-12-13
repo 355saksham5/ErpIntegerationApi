@@ -1,13 +1,24 @@
+using ErpIntegerationApi.Business;
 using ErpIntegerationApi.Infrastructure.Database;
+using ErpIntegerationApi.MapperProfiles;
 using ErpIntegerationApi.Repository;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 
+builder.Services.AddHttpContextAccessor();
+
+// In new version of Automapper we need not all profile, adding one profile is enough,
+// it will scan all the profiles in the assembly and add them to the configuration.
+builder.Services.AddAutoMapper(cfg => { },
+    typeof(TenantUserMappingProfile));
+
 builder.Services.AddSingleton<IDbConnectionFactory,SqlConnectionFactory>();
 
-builder.Services.AddScoped<IDbConnectionManager,DbConnectionManager>();
+builder.Services.AddScoped<IDbConnectionManager, DbConnectionManager>();
+builder.Services.AddScoped<ITransaction, Transaction>();
+builder.Services.AddScoped<ITenantContext, TenantContext>();
 
 builder.Services.AddScoped<IProductRepository, ProductRepository>();
 builder.Services.AddScoped<IStocksRepository, StocksRepository>();

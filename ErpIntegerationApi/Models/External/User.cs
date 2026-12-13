@@ -2,7 +2,7 @@
 
 namespace ErpIntegerationApi.Models.External;
 
-internal class User
+public class User
 {
     public string MobNo { get; set; }
     public string Name { get; set; }

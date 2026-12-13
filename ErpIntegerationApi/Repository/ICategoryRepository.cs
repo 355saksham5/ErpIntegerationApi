@@ -3,17 +3,17 @@ using System.Data;
 
 namespace ErpIntegerationApi.Repository;
 
-internal interface ICategoryRepository
+public interface ICategoryRepository
 {
     Task<IEnumerable<Category>> GetAllAsync(Guid tenantId);
 
-    Task<Category?> GetByIdAsync(Guid tenantId, Guid categoryId);
+    Task<Category?> GetByNameAsync(Guid tenantId, string categoryName);
 
     Task<int> CreateAsync(Category category, IDbTransaction? transaction = null);
 
     Task<bool> UpdateAsync(Category category, IDbTransaction? transaction = null);
 
-    Task<bool> DeleteAsync(Guid tenantId, Guid categoryId, byte[] rowVersion,
+    Task<bool> DeleteAsync(Guid tenantId, string categoryName, byte[] rowVersion,
         IDbTransaction? transaction = null);
 
     Task<bool> IncrementProductCountAsync(Guid tenantId, Guid categoryId,

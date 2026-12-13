@@ -16,7 +16,7 @@ internal static class CategoryQueries
               AND IsActive = 1
             ORDER BY Name;";
 
-    public const string GetById = @"
+    public const string GetByName = @"
             SELECT
                 CategoryId,
                 TenantId,
@@ -27,7 +27,8 @@ internal static class CategoryQueries
                 RowVersion
             FROM dbo.Categories
             WHERE TenantId = @TenantId
-              AND CategoryId = @CategoryId;";
+              AND Name = @CategoryName
+              AND IsActive = 1";
 
     public const string Create = @"
             INSERT INTO dbo.Categories
@@ -52,18 +53,16 @@ internal static class CategoryQueries
             SET
                 Name = @Name,
                 ImagePath = @ImagePath,
-                IsActive = @IsActive
+                IsActive = @IsActive,
+                ProductCount = @ProductCount
             WHERE TenantId = @TenantId
-              AND CategoryId = @CategoryId
-              AND RowVersion = @RowVersion;";
+              AND CategoryId = @CategoryId;";
 
     public const string Delete = @"
             UPDATE dbo.Categories
             SET IsActive = 0
             WHERE TenantId = @TenantId
-              AND CategoryId = @CategoryId
-              AND RowVersion = @RowVersion
-              AND ProductCount = 0;";
+              AND CategoryId = @CategoryId";
 
     public const string IncrementProductCount = @"
             UPDATE dbo.Categories

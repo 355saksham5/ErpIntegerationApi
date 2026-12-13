@@ -3,11 +3,11 @@ using System.Data;
 
 namespace ErpIntegerationApi.Repository;
 
-internal interface IMarginDataRepository
+public interface IMarginDataRepository
 {
     Task<MarginData?> GetByProductAsync(Guid tenantId, string productId);
 
-    Task<MarginData?> GetByIdAsync(Guid tenantId, Guid id);
+    Task<MarginData?> GetByIdAsync(Guid id);
 
     Task<MarginData> CreateAsync(MarginData margin, IDbTransaction? transaction = null);
 

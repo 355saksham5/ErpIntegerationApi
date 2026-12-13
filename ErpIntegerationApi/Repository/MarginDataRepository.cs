@@ -30,9 +30,7 @@ internal class MarginDataRepository : IMarginDataRepository
             });
     }
 
-    public async Task<MarginData?> GetByIdAsync(
-        Guid tenantId,
-        Guid id)
+    public async Task<MarginData?> GetByIdAsync(Guid id)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 
@@ -40,7 +38,6 @@ internal class MarginDataRepository : IMarginDataRepository
             MarginQueries.GetById,
             new
             {
-                TenantId = tenantId,
                 Id = id
             });
     }
@@ -62,8 +59,7 @@ internal class MarginDataRepository : IMarginDataRepository
         return margin;
     }
 
-    public async Task<byte[]?> UpdateAsync(
-        MarginData margin,
+    public async Task<byte[]?> UpdateAsync(MarginData margin,
         IDbTransaction? transaction = null)
     {
         var connection = await _connectionManager.GetConnectionAsync();
