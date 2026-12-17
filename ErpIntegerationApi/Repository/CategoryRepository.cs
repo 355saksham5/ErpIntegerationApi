@@ -24,7 +24,9 @@ internal class CategoryRepository : ICategoryRepository
             new { TenantId = tenantId });
     }
 
-    public async Task<Category?> GetByNameAsync(Guid tenantId, string categoryName)
+    public async Task<Category?> GetByNameAsync(
+        Guid tenantId,
+        string categoryName)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 
@@ -37,15 +39,21 @@ internal class CategoryRepository : ICategoryRepository
             });
     }
 
-    public async Task<int> CreateAsync(Category category, IDbTransaction? transaction = null)
+    public async Task<int> CreateAsync(
+        Category category,
+        IDbTransaction? transaction = null)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 
-        return await connection.ExecuteAsync(CategoryQueries.Create, category,
+        return await connection.ExecuteAsync(
+            CategoryQueries.Create,
+            category,
             transaction);
     }
 
-    public async Task<bool> UpdateAsync(Category category, IDbTransaction? transaction = null)
+    public async Task<bool> UpdateAsync(
+        Category category,
+        IDbTransaction? transaction = null)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 
@@ -57,7 +65,9 @@ internal class CategoryRepository : ICategoryRepository
         return affectedRows > 0;
     }
 
-    public async Task<bool> DeleteAsync(Guid tenantId, string categoryName,
+    public async Task<bool> DeleteAsync(
+        Guid tenantId,
+        string categoryName,
         byte[] rowVersion,
         IDbTransaction? transaction = null)
     {

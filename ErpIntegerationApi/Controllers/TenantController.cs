@@ -7,8 +7,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace ErpIntegerationApi.Controllers
 {
     [ApiController]
-    [Route("api/v1/[controller]")]
     [Authorize]
+    [Route("api/v1/[controller]")]
     [Produces("application/json")]
     [ProducesErrorResponseType(typeof(ProblemDetails))]
     public sealed class TenantController : ControllerBase

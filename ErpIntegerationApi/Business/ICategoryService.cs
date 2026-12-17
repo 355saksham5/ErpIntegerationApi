@@ -1,18 +1,30 @@
-﻿using ErpIntegerationApi.Models.External;
+﻿using ErpIntegerationApi.Models.Dtos;
+using ErpIntegerationApi.Models.External;
 using System.Data;
-using ErpIntegerationApi.Models.Dtos;
 
-namespace ErpIntegerationApi.Business
+namespace ErpIntegerationApi.Business;
+
+public interface ICategoryService
 {
-    public interface ICategoryService
-    {
-        Task<IEnumerable<Category>> GetAllCategoryOfTenantAsync(Guid tenantId, CancellationToken cancellationToken);
+    Task<IEnumerable<Category>> GetAllCategoryOfTenantAsync(
+        Guid tenantId,
+        CancellationToken cancellationToken);
 
-        Task<Category?> GetOrCreateAsync(Guid tenantId, CreateCategoryDto request, CancellationToken cancellationToken);
+    Task<Category?> GetOrCreateAsync(
+        Guid tenantId,
+        CreateCategoryDto request,
+        CancellationToken cancellationToken);
 
-        Task<bool> UpdateCategoryAsync(Category category, CancellationToken cancellationToken, IDbTransaction? transaction = null);
+    Task<bool> UpdateCategoryAsync(
+        string originalCategoryName,
+        Category category,
+        CancellationToken cancellationToken,
+        IDbTransaction? transaction = null);
 
-        Task<bool> DeleteCategoryAsync(Guid tenantId, string categoryName, byte[] rowVersion,
-            CancellationToken cancellationToken, IDbTransaction? transaction = null);
-    }
+    Task<bool> DeleteCategoryAsync(
+        Guid tenantId,
+        string categoryName,
+        byte[] rowVersion,
+        CancellationToken cancellationToken,
+        IDbTransaction? transaction = null);
 }

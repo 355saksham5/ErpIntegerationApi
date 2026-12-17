@@ -1,6 +1,6 @@
 ﻿namespace ErpIntegerationApi.Models.Internal;
 
-internal enum MetricEnum
+public enum MetricEnum
 {
     pcs = 0,
     kg = 1,

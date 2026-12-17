@@ -3,7 +3,7 @@ using System.Data;
 
 namespace ErpIntegerationApi.Repository;
 
-internal interface IStocksRepository
+public interface IStocksRepository
 {
     Task<IEnumerable<Stock>> GetByProductAsync(Guid tenantId, string productId);
 

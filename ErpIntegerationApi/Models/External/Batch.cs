@@ -1,6 +1,6 @@
 ﻿namespace ErpIntegerationApi.Models.External;
 
-internal class Batch
+public class Batch
 {
     public Guid BatchId { get; set; }
     public string ProductId { get; set; }

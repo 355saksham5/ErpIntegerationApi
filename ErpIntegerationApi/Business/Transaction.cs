@@ -1,42 +1,93 @@
 ﻿using ErpIntegerationApi.Infrastructure.Database;
 using System.Data.Common;
 
-namespace ErpIntegerationApi.Business
+namespace ErpIntegerationApi.Business;
+
+public sealed class Transaction : ITransaction
 {
-    public class Transaction : ITransaction
+    private readonly IDbConnectionManager _connectionManager;
+
+    public DbTransaction? CurrentTransaction { get; private set; }
+
+    public Transaction(IDbConnectionManager connectionManager)
     {
-        private readonly IDbConnectionManager _connectionManager;
+        _connectionManager = connectionManager;
+    }
 
-        public DbTransaction? CurrentTransaction { get; private set; }
-
-        public Transaction(IDbConnectionManager connectionManager)
+    public async Task BeginTransactionAsync()
+    {
+        if (CurrentTransaction is not null)
         {
-            _connectionManager = connectionManager;
+            throw new InvalidOperationException(
+                "A database transaction is already active.");
         }
 
-        public async Task BeginTransactionAsync()
-        {
-            var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await _connectionManager.GetConnectionAsync();
 
-            CurrentTransaction = await connection.BeginTransactionAsync();
+        CurrentTransaction = await connection.BeginTransactionAsync();
+    }
+
+    public async Task CommitTransactionAsync()
+    {
+        var transaction = CurrentTransaction;
+
+        if (transaction is null)
+        {
+            throw new InvalidOperationException(
+                "No active transaction is available to commit.");
         }
 
-        public async Task CommitTransactionAsync()
+        try
         {
-            if (CurrentTransaction == null) return;
+            await transaction.CommitAsync();
+        }
+        catch
+        {
+            // Commit failed. Attempt rollback before disposing.
+            try
+            {
+                await transaction.RollbackAsync();
+            }
+            catch
+            {
+                // Preserve the original commit exception.
+            }
 
-            await ((dynamic)CurrentTransaction).CommitAsync();
-            await CurrentTransaction.DisposeAsync();
+            throw;
+        }
+        finally
+        {
+            await DisposeTransactionAsync(transaction);
+        }
+    }
+
+    public async Task RollbackTransactionAsync()
+    {
+        var transaction = CurrentTransaction;
+
+        if (transaction is null)
+            return;
+
+        try
+        {
+            await transaction.RollbackAsync();
+        }
+        finally
+        {
+            await DisposeTransactionAsync(transaction);
+        }
+    }
+
+    private async Task DisposeTransactionAsync(
+        DbTransaction transaction)
+    {
+        // Clear the active transaction before disposal so it cannot
+        // accidentally be reused.
+        if (ReferenceEquals(CurrentTransaction, transaction))
+        {
             CurrentTransaction = null;
         }
 
-        public async Task RollbackTransactionAsync()
-        {
-            if (CurrentTransaction == null) return;
-
-            await ((dynamic)CurrentTransaction).RollbackAsync();
-            await CurrentTransaction.DisposeAsync();
-            CurrentTransaction = null;
-        }
+        await transaction.DisposeAsync();
     }
 }

@@ -3,7 +3,7 @@ using System.Data;
 
 namespace ErpIntegerationApi.Repository;
 
-internal interface IProductRepository
+public interface IProductRepository
 {
     Task<IEnumerable<Product>> GetAllAsync(Guid tenantId);
 

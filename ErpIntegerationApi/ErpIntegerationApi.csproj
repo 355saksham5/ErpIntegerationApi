@@ -13,6 +13,8 @@
     <None Remove="Database\Scripts\004_CreateCategory.sql" />
     <None Remove="Database\Scripts\008_CreateMarginData.sql" />
     <None Remove="Database\Scripts\009_CreateBillingLog.sql" />
+    <None Remove="Database\Scripts\011_CreateOtpRequests.sql" />
+    <None Remove="Database\Scripts\012_CreateUserDevices.sql" />
   </ItemGroup>
 
   <ItemGroup>
@@ -35,16 +37,22 @@
     <EmbeddedResource Include="Database\Scripts\007_CreateStock.sql" />
     <EmbeddedResource Include="Database\Scripts\008_CreateMarginData.sql" />
     <EmbeddedResource Include="Database\Scripts\009_CreateBillingLog.sql" />
+    <EmbeddedResource Include="Database\Scripts\011_CreateOtpRequests.sql" />
+    <EmbeddedResource Include="Database\Scripts\012_CreateUserDevices.sql" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="AutoMapper" Version="17.0.0" />
     <PackageReference Include="Dapper" Version="2.1.100" />
     <PackageReference Include="dbup-sqlserver" Version="7.2.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
     <PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.24.2-preview.1" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.1" />
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="11.0.1" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
   </ItemGroup>
 
   <ItemGroup>

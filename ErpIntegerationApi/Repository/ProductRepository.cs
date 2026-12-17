@@ -3,6 +3,7 @@ using ErpIntegerationApi.Infrastructure.Database;
 using ErpIntegerationApi.Infrastructure.Database.SqlQueries;
 using ErpIntegerationApi.Models.External;
 using System.Data;
+using System.Text.Json;
 
 namespace ErpIntegerationApi.Repository;
 
@@ -43,7 +44,9 @@ internal class ProductRepository : IProductRepository
             });
     }
 
-    public async Task<int> CreateAsync(Product product, IDbTransaction? transaction = null)
+    public async Task<int> CreateAsync(
+        Product product,
+        IDbTransaction? transaction = null)
     {
         var connection =
             await _connectionManager.GetConnectionAsync();

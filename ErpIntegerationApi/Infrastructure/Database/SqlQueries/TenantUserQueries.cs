@@ -76,8 +76,7 @@ internal static class TenantUserQueries
                 ShouldBePromoted = @ShouldBePromoted
             OUTPUT INSERTED.RowVersion
             WHERE TenantId = @TenantId
-              AND Id = @Id
-              AND RowVersion = @RowVersion;";
+              AND UserId = @UserId;";
 
     public const string Delete = @"
             DELETE FROM dbo.TenantUsers
