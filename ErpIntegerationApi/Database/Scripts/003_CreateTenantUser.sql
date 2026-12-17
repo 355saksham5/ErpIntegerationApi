@@ -43,3 +43,12 @@
 
 CREATE INDEX IX_TenantUsers_UserId
 ON dbo.TenantUsers(UserId);
+
+CREATE NONCLUSTERED INDEX IX_TenantUsers_TenantId_UserId_Id
+ON dbo.TenantUsers (TenantId, UserId, Id)
+INCLUDE (
+    UserType,
+    TotalCreditAmount,
+    ShouldBePromoted,
+    RowVersion
+);

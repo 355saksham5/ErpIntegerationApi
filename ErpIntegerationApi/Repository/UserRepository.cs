@@ -14,7 +14,7 @@ internal class UserRepository : IUserRepository
         _connectionManager = connectionManager;
     }
 
-    public async Task<User?> GetByMobNoAsync(string mobNo)
+    public async Task<User?> GetByMobNoAsync(string mobNo, CancellationToken? cancellationToken)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 
@@ -23,7 +23,7 @@ internal class UserRepository : IUserRepository
             new { MobNo = mobNo });
     }
 
-    public async Task<User> GetOrCreateAsync(User user)
+    public async Task<User> GetOrCreateAsync(User user, CancellationToken? cancellationToken)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 
@@ -37,7 +37,7 @@ internal class UserRepository : IUserRepository
             });
     }
 
-    public async Task<bool> UpdateNameAsync(string mobNo, string name)
+    public async Task<bool> UpdateNameAsync(string mobNo, string name, CancellationToken? cancellationToken)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 
@@ -52,7 +52,7 @@ internal class UserRepository : IUserRepository
         return affectedRows > 0;
     }
 
-    public async Task<bool> DeleteAsync(string mobNo)
+    public async Task<bool> DeleteAsync(string mobNo, CancellationToken? cancellationToken)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 

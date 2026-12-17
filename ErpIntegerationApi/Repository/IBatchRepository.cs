@@ -3,7 +3,7 @@ using System.Data;
 
 namespace ErpIntegerationApi.Repository;
 
-internal interface IBatchRepository
+public interface IBatchRepository
 {
     Task<IEnumerable<Batch>> GetAllAsync(Guid tenantId);
 

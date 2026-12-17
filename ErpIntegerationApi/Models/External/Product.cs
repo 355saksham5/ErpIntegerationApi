@@ -2,7 +2,7 @@
 
 namespace ErpIntegerationApi.Models.External;
 
-internal class Product
+public class Product
 {
     public string ProductId { get; set; } = string.Empty;
     public string Name { get; set; }

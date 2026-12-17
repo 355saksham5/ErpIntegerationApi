@@ -1,6 +1,6 @@
 ﻿namespace ErpIntegerationApi.Models.External;
 
-internal class Stock
+public class Stock
 {
     public Guid StockId { get; set; }
     public Guid TenantId { get; set; }

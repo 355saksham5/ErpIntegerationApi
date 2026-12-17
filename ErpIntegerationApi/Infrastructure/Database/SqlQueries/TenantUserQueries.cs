@@ -3,17 +3,23 @@
 internal static class TenantUserQueries
 {
     public const string GetAll = @"
-            SELECT
-                Id,
-                TenantId,
-                UserId,
-                UserType,
-                TotalCreditAmount,
-                ShouldBePromoted,
-                RowVersion
-            FROM dbo.TenantUsers
-            WHERE TenantId = @TenantId
-            ORDER BY UserId;";
+    SELECT COUNT_BIG(1)
+    FROM dbo.TenantUsers
+    WHERE TenantId = @TenantId;
+
+    SELECT
+        Id,
+        TenantId,
+        UserId,
+        UserType,
+        TotalCreditAmount,
+        ShouldBePromoted,
+        RowVersion
+    FROM dbo.TenantUsers
+    WHERE TenantId = @TenantId
+    ORDER BY UserId, Id
+    OFFSET @Offset ROWS
+    FETCH NEXT @PageSize ROWS ONLY;";
 
     public const string GetById = @"
             SELECT
@@ -70,13 +76,12 @@ internal static class TenantUserQueries
                 ShouldBePromoted = @ShouldBePromoted
             OUTPUT INSERTED.RowVersion
             WHERE TenantId = @TenantId
-              AND Id = @Id
-              AND RowVersion = @RowVersion;";
+              AND UserId = @UserId;";
 
     public const string Delete = @"
             DELETE FROM dbo.TenantUsers
             WHERE TenantId = @TenantId
-              AND Id = @Id
+              AND UserId = @UserId
               AND RowVersion = @RowVersion
               AND NOT EXISTS
               (

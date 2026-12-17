@@ -2,7 +2,7 @@
 
 namespace ErpIntegerationApi.Models.External;
 
-internal class TenantUser
+public class TenantUser
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

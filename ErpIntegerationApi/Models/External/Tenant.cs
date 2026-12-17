@@ -1,8 +1,8 @@
 ﻿namespace ErpIntegerationApi.Models.External;
 
-internal class Tenant
+public class Tenant
 {
-    public Guid TenantId { get; set; }
+    public Guid TenantId { get; set; } = Guid.NewGuid();
     public string Name { get; set; }
     public string Address { get; set; }
     public bool IsActive { get; set; } = true;

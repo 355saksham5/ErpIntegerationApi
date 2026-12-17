@@ -4,6 +4,7 @@ internal static class ProductQueries
 {
     #region Read Queries
 
+    // Returns both active and inactive products for the tenant.
     public const string GetAll = """
                                  SELECT
                                      ProductId,
@@ -19,7 +20,6 @@ internal static class ProductQueries
                                      RowVersion
                                  FROM dbo.Products
                                  WHERE TenantId = @TenantId
-                                   AND IsActive = 1
                                  ORDER BY Name;
                                  """;
 

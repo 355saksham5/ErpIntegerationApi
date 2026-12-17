@@ -1,13 +1,15 @@
 ﻿using ErpIntegerationApi.Models.External;
 using System.Data;
+using ErpIntegerationApi.Models.Internal;
 
 namespace ErpIntegerationApi.Repository;
 
-internal interface ITenantUserRepository
+public interface ITenantUserRepository
 {
-    Task<IEnumerable<TenantUser>> GetAllAsync(Guid tenantId);
+    Task<PagedResponse<TenantUser>> GetAllUsersOfTenantAsync(Guid tenantId, int page,
+        int pageSize, CancellationToken? cancellationToken);
 
-    Task<TenantUser?> GetByIdAsync(Guid tenantId, Guid id);
+    Task<TenantUser?> GetEntityByIdAsync(Guid tenantId, Guid id);
 
     Task<TenantUser?> GetByUserAsync(Guid tenantId, string userId);
 
@@ -15,5 +17,5 @@ internal interface ITenantUserRepository
 
     Task<byte[]?> UpdateAsync(TenantUser tenantUser, IDbTransaction? transaction = null);
 
-    Task<bool> DeleteAsync(Guid tenantId, Guid id, byte[] rowVersion, IDbTransaction? transaction = null);
+    Task<bool> DeleteAsync(Guid tenantId, string mobNo, byte[] rowVersion, IDbTransaction? transaction = null);
 }

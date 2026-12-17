@@ -3,6 +3,7 @@ using ErpIntegerationApi.Infrastructure.Database;
 using ErpIntegerationApi.Infrastructure.Database.SqlQueries;
 using ErpIntegerationApi.Models.External;
 using System.Data;
+using ErpIntegerationApi.Models.Internal;
 
 namespace ErpIntegerationApi.Repository;
 
@@ -15,16 +16,41 @@ internal class TenantUserRepository : ITenantUserRepository
         _connectionManager = connectionManager;
     }
 
-    public async Task<IEnumerable<TenantUser>> GetAllAsync(Guid tenantId)
+    public async Task<PagedResponse<TenantUser>> GetAllUsersOfTenantAsync(Guid tenantId, int page, int pageSize, CancellationToken? cancellationToken)
     {
         var connection = await _connectionManager.GetConnectionAsync();
+        var offset = (long)(page - 1) * pageSize;
 
-        return await connection.QueryAsync<TenantUser>(
+        var command = new CommandDefinition(
             TenantUserQueries.GetAll,
-            new { TenantId = tenantId });
+            new
+            {
+                TenantId = tenantId,
+                Offset = offset,
+                PageSize = pageSize
+            },
+            cancellationToken: cancellationToken ?? CancellationToken.None
+        );
+
+        await using var result = await connection.QueryMultipleAsync(command);
+
+        var totalCount = await result.ReadSingleAsync<long>();
+
+        var users = await result.ReadAsync<TenantUser>();
+
+        return new PagedResponse<TenantUser>
+        {
+            Items = users,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount,
+            TotalPages = (long)Math.Ceiling(
+                (double)totalCount / pageSize)
+        };
+
     }
 
-    public async Task<TenantUser?> GetByIdAsync(Guid tenantId, Guid id)
+    public async Task<TenantUser?> GetEntityByIdAsync(Guid tenantId, Guid id)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 
@@ -37,9 +63,7 @@ internal class TenantUserRepository : ITenantUserRepository
             });
     }
 
-    public async Task<TenantUser?> GetByUserAsync(
-        Guid tenantId,
-        string userId)
+    public async Task<TenantUser?> GetByUserAsync(Guid tenantId, string userId)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 
@@ -52,9 +76,7 @@ internal class TenantUserRepository : ITenantUserRepository
             });
     }
 
-    public async Task<TenantUser> CreateAsync(
-        TenantUser tenantUser,
-        IDbTransaction? transaction = null)
+    public async Task<TenantUser> CreateAsync(TenantUser tenantUser, IDbTransaction? transaction = null)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 
@@ -69,9 +91,7 @@ internal class TenantUserRepository : ITenantUserRepository
         return tenantUser;
     }
 
-    public async Task<byte[]?> UpdateAsync(
-        TenantUser tenantUser,
-        IDbTransaction? transaction = null)
+    public async Task<byte[]?> UpdateAsync(TenantUser tenantUser, IDbTransaction? transaction = null)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 
@@ -81,10 +101,7 @@ internal class TenantUserRepository : ITenantUserRepository
             transaction);
     }
 
-    public async Task<bool> DeleteAsync(
-        Guid tenantId,
-        Guid id,
-        byte[] rowVersion,
+    public async Task<bool> DeleteAsync(Guid tenantId, string mobNo, byte[] rowVersion,
         IDbTransaction? transaction = null)
     {
         var connection = await _connectionManager.GetConnectionAsync();
@@ -94,7 +111,7 @@ internal class TenantUserRepository : ITenantUserRepository
             new
             {
                 TenantId = tenantId,
-                Id = id,
+                UserId = mobNo,
                 RowVersion = rowVersion
             },
             transaction);
