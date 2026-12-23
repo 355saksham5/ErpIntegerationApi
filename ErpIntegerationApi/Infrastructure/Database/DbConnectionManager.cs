@@ -3,47 +3,79 @@ using System.Data.Common;
 
 namespace ErpIntegerationApi.Infrastructure.Database;
 
-public class DbConnectionManager : IDbConnectionManager, IAsyncDisposable
+public sealed class DbConnectionManager : IDbConnectionManager, IAsyncDisposable
 {
-    #region Fields
-
     private readonly IDbConnectionFactory _connectionFactory;
+    private readonly SemaphoreSlim _connectionLock = new(1, 1);
+
     private DbConnection? _connection;
-
-    #endregion
-
-    #region Constructor
+    private bool _disposed;
 
     public DbConnectionManager(IDbConnectionFactory connectionFactory)
     {
-        _connectionFactory = connectionFactory;
+        _connectionFactory = connectionFactory
+                             ?? throw new ArgumentNullException(nameof(connectionFactory));
     }
-
-    #endregion
-
-    #region Connection Management
 
     public async Task<DbConnection> GetConnectionAsync()
     {
-        if (_connection is null) _connection = await _connectionFactory.CreateConnectionAsync();
+        ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (_connection.State != ConnectionState.Open) await _connection.OpenAsync();
+        await _connectionLock.WaitAsync();
 
-        return _connection;
-    }
-
-    #endregion
-
-    #region Disposal
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_connection is not null)
+        try
         {
-            await _connection.DisposeAsync();
-            _connection = null;
+            ObjectDisposedException.ThrowIf(_disposed, this);
+
+            if (_connection is null)
+            {
+                _connection = await _connectionFactory.CreateConnectionAsync();
+            }
+
+            if (_connection.State != ConnectionState.Open)
+            {
+                await _connection.OpenAsync();
+            }
+
+            return _connection;
+        }
+        catch
+        {
+            if (_connection is not null)
+            {
+                await _connection.DisposeAsync();
+                _connection = null;
+            }
+
+            throw;
+        }
+        finally
+        {
+            _connectionLock.Release();
         }
     }
 
-    #endregion
+    public async ValueTask DisposeAsync()
+    {
+        await _connectionLock.WaitAsync();
+
+        try
+        {
+            if (_disposed)
+                return;
+
+            _disposed = true;
+
+            if (_connection is not null)
+            {
+                await _connection.DisposeAsync();
+                _connection = null;
+            }
+        }
+        finally
+        {
+            _connectionLock.Release();
+            _connectionLock.Dispose();
+        }
+    }
 }

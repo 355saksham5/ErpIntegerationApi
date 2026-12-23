@@ -18,20 +18,20 @@ internal static class BatchQueries
             ORDER BY PurchaseDate DESC;";
 
     public const string GetByProduct = @"
-            SELECT
-                BatchId,
-                ProductId,
-                TenantId,
-                ExpiryDate,
-                PurchaseDate,
-                Weight,
-                Mrp,
-                CostPrice,
-                RowVersion
-            FROM dbo.Batches
-            WHERE TenantId = @TenantId
-              AND ProductId = @ProductId
-            ORDER BY PurchaseDate DESC;";
+        SELECT
+            BatchId,
+            ProductId,
+            TenantId,
+            ExpiryDate,
+            PurchaseDate,
+            Weight,
+            Mrp,
+            CostPrice,
+            RowVersion
+        FROM dbo.Batches WITH (UPDLOCK, HOLDLOCK)
+        WHERE TenantId = @TenantId
+          AND ProductId = @ProductId
+        ORDER BY PurchaseDate DESC;";
 
     public const string GetById = @"
             SELECT

@@ -1,29 +1,30 @@
-﻿namespace ErpIntegerationApi.Models.Dtos
+﻿namespace ErpIntegerationApi.Models.Dtos;
+
+public class ProductInventoryDto
 {
-    public class ProductInventoryDto
-    {
-        public string ProductId { get; set; } = string.Empty;
+    public string ProductId { get; set; } = string.Empty;
 
-        public string Name { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
 
-        public string? ImagePath { get; set; }
+    public string? ImagePath { get; set; }
 
-        public string DefaultMetric { get; set; } = string.Empty;
+    public string DefaultMetric { get; set; } = string.Empty;
 
-        public decimal ReorderQuantity { get; set; }
+    public List<string> PossibleMetrics { get; set; } = [];
 
-        public decimal ProductSaleTillDate { get; set; }
+    public decimal ReorderQuantity { get; set; }
 
-        public decimal AvailableQuantity { get; set; }
+    public decimal ProductSaleTillDate { get; set; }
 
-        public decimal? Mrp { get; set; }
+    public decimal AvailableQuantity { get; set; }
 
-        public decimal? CostPrice { get; set; }
+    public decimal? Mrp { get; set; }
 
-        public bool IsActive { get; set; }
+    public decimal? CostPrice { get; set; }
 
-        public byte[] RowVersion { get; set; } = [];
+    public bool IsActive { get; set; }
 
-        public ProductMarginDto Margins { get; set; } = new();
-    }
+    public byte[] RowVersion { get; set; } = [];
+
+    public ProductMarginDto Margins { get; set; } = new();
 }

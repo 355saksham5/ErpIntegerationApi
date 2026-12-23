@@ -12,12 +12,14 @@ internal class MarginDataRepository : IMarginDataRepository
 
     public MarginDataRepository(IDbConnectionManager connectionManager)
     {
-        _connectionManager = connectionManager;
+        _connectionManager = connectionManager
+            ?? throw new ArgumentNullException(nameof(connectionManager));
     }
 
     public async Task<MarginData?> GetByProductAsync(
         Guid tenantId,
-        string productId)
+        string productId,
+        IDbTransaction? transaction = null)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 
@@ -27,7 +29,8 @@ internal class MarginDataRepository : IMarginDataRepository
             {
                 TenantId = tenantId,
                 ProductId = productId
-            });
+            },
+            transaction: transaction);
     }
 
     public async Task<MarginData?> GetByIdAsync(Guid id)
@@ -36,10 +39,7 @@ internal class MarginDataRepository : IMarginDataRepository
 
         return await connection.QuerySingleOrDefaultAsync<MarginData>(
             MarginQueries.GetById,
-            new
-            {
-                Id = id
-            });
+            new { Id = id });
     }
 
     public async Task<MarginData> CreateAsync(
@@ -51,7 +51,7 @@ internal class MarginDataRepository : IMarginDataRepository
         var generatedValues = await connection.QuerySingleAsync<MarginData>(
             MarginQueries.Create,
             margin,
-            transaction);
+            transaction: transaction);
 
         margin.Id = generatedValues.Id;
         margin.RowVersion = generatedValues.RowVersion;
@@ -59,7 +59,8 @@ internal class MarginDataRepository : IMarginDataRepository
         return margin;
     }
 
-    public async Task<byte[]?> UpdateAsync(MarginData margin,
+    public async Task<byte[]?> UpdateAsync(
+        MarginData margin,
         IDbTransaction? transaction = null)
     {
         var connection = await _connectionManager.GetConnectionAsync();
@@ -67,7 +68,7 @@ internal class MarginDataRepository : IMarginDataRepository
         return await connection.QuerySingleOrDefaultAsync<byte[]>(
             MarginQueries.Update,
             margin,
-            transaction);
+            transaction: transaction);
     }
 
     public async Task<bool> DeleteAsync(
@@ -88,7 +89,7 @@ internal class MarginDataRepository : IMarginDataRepository
                 Id = id,
                 RowVersion = rowVersion
             },
-            transaction);
+            transaction: transaction);
 
         return affectedRows > 0;
     }

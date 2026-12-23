@@ -3,20 +3,20 @@
 internal static class MarginQueries
 {
     public const string GetByProduct = @"
-            SELECT
-                Id,
-                ProductId,
-                TenantId,
-                MarginAdmin,
-                MarginSalesman,
-                MarginDiamondRetailer,
-                MarginGoldRetailer,
-                MarginSilverRetailer,
-                MarginCustomer,
-                RowVersion
-            FROM dbo.ProductMargins
-            WHERE TenantId = @TenantId
-              AND ProductId = @ProductId;";
+        SELECT
+            Id,
+            ProductId,
+            TenantId,
+            MarginAdmin,
+            MarginSalesman,
+            MarginDiamondRetailer,
+            MarginGoldRetailer,
+            MarginSilverRetailer,
+            MarginCustomer,
+            RowVersion
+        FROM dbo.ProductMargins WITH (UPDLOCK, HOLDLOCK)
+        WHERE TenantId = @TenantId
+          AND ProductId = @ProductId;";
 
     public const string GetById = @"
             SELECT

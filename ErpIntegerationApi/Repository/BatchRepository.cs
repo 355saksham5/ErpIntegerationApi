@@ -12,7 +12,8 @@ internal class BatchRepository : IBatchRepository
 
     public BatchRepository(IDbConnectionManager connectionManager)
     {
-        _connectionManager = connectionManager;
+        _connectionManager = connectionManager
+            ?? throw new ArgumentNullException(nameof(connectionManager));
     }
 
     public async Task<IEnumerable<Batch>> GetAllAsync(Guid tenantId)
@@ -26,7 +27,8 @@ internal class BatchRepository : IBatchRepository
 
     public async Task<IEnumerable<Batch>> GetByProductAsync(
         Guid tenantId,
-        string productId)
+        string productId,
+        IDbTransaction? transaction = null)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 
@@ -36,7 +38,8 @@ internal class BatchRepository : IBatchRepository
             {
                 TenantId = tenantId,
                 ProductId = productId
-            });
+            },
+            transaction: transaction);
     }
 
     public async Task<Batch?> GetByIdAsync(
@@ -63,7 +66,7 @@ internal class BatchRepository : IBatchRepository
         var generatedValues = await connection.QuerySingleAsync<Batch>(
             BatchQueries.Create,
             batch,
-            transaction);
+            transaction: transaction);
 
         batch.BatchId = generatedValues.BatchId;
         batch.RowVersion = generatedValues.RowVersion;
@@ -80,6 +83,6 @@ internal class BatchRepository : IBatchRepository
         return await connection.QuerySingleOrDefaultAsync<byte[]>(
             BatchQueries.Update,
             batch,
-            transaction);
+            transaction: transaction);
     }
 }
