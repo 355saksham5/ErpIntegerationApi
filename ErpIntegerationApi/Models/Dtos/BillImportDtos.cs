@@ -1,0 +1,505 @@
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace ErpIntegerationApi.Models.Dtos;
+
+// ======================================================
+// INVENTORY ONBOARDING PREVIEW
+// ======================================================
+
+public sealed class BillImportPreviewDto
+{
+    // Internal correlation value. Never display to admin.
+    public Guid ImportId { get; set; }
+
+    // Uploaded document metadata.
+    public string FileName { get; set; } = string.Empty;
+
+    // Document-wide interpretation and extraction context.
+    public BillDocumentContextDto DocumentContext { get; set; } = new();
+
+    // Original extracted inventory lines.
+    public List<BillImportInvoiceLineDto> InvoiceLines { get; set; } = [];
+
+    public List<BillImportExistingProductDto> ExistingProducts { get; set; } = [];
+
+    public List<BillImportNewProductDto> NewProducts { get; set; } = [];
+
+    public BillImportSummaryDto Summary { get; set; } = new();
+
+    public List<BillImportValidationMessageDto> ValidationMessages { get; set; } = [];
+}
+
+// ======================================================
+// EXISTING PRODUCT INVENTORY PREVIEW
+// ======================================================
+
+public sealed class BillImportExistingProductDto
+{
+    // Internal correlation values. Never display to admin.
+    public Guid ItemId { get; set; }
+
+    public string ProductId { get; set; } = string.Empty;
+
+    public string ProductName { get; set; } = string.Empty;
+
+    public string MatchStatus { get; set; } = "Existing";
+
+    public decimal? MatchConfidence { get; set; }
+
+    public string? MatchReason { get; set; }
+
+    public List<BillImportProductMatchAlternativeDto> MatchAlternatives { get; set; } = [];
+
+    // Existing margins are loaded from the database for reference only.
+    // Supplier onboarding must never modify existing product margins.
+    public BillImportMarginDto Margins { get; set; } = new();
+
+    public List<BillImportExistingBatchDto> Batches { get; set; } = [];
+
+    public List<BillImportValidationMessageDto> ValidationMessages { get; set; } = [];
+}
+
+// ======================================================
+// BATCH PREVIEW
+// ======================================================
+
+public sealed class BillImportExistingBatchDto
+{
+    // Internal correlation value. Never display to admin.
+    public Guid ItemId { get; set; }
+
+    // Internal reference. Null for every new supplier batch.
+    public Guid? ExistingBatchId { get; set; }
+
+    public bool IsNewBatch { get; set; }
+
+    public int InvoiceLineNumber { get; set; }
+
+    public string? InvoiceProductName { get; set; }
+
+    // Stock comparison.
+    public decimal BeforeStockQuantity { get; set; }
+
+    public decimal InvoiceQuantity { get; set; }
+
+    // Unit printed on the supplier invoice; quantity is converted to the product default metric for stock.
+    public string? InvoiceMetric { get; set; }
+
+    public decimal AfterStockQuantity { get; set; }
+
+    // Purchase date comparison.
+    public DateTime? BeforePurchaseDate { get; set; }
+
+    public DateTime? InvoicePurchaseDate { get; set; }
+
+    public DateTime? AfterPurchaseDate { get; set; }
+
+    // Expiry date comparison.
+    public DateTime? BeforeExpiryDate { get; set; }
+
+    public DateTime? InvoiceExpiryDate { get; set; }
+
+    public DateTime? AfterExpiryDate { get; set; }
+
+    // Weight comparison.
+    public decimal? BeforeWeight { get; set; }
+
+    public decimal? InvoiceWeight { get; set; }
+
+    public decimal? AfterWeight { get; set; }
+
+    public string? WeightUnit { get; set; }
+
+    // Packaging interpretation.
+    public decimal? PackQuantity { get; set; }
+
+    public string? PackUnit { get; set; }
+
+    public string? MetricRelationship { get; set; }
+
+    public string? PackagingEvidence { get; set; }
+
+    public decimal? PackagingConfidence { get; set; }
+
+    // MRP comparison.
+    public decimal? BeforeMrp { get; set; }
+
+    public decimal? InvoiceMrp { get; set; }
+
+    public decimal? AfterMrp { get; set; }
+
+    // Cost price comparison.
+    public decimal? BeforeCostPrice { get; set; }
+
+    public decimal? InvoiceCostPrice { get; set; }
+
+    public decimal? AfterCostPrice { get; set; }
+
+    // Internal concurrency values. Never display to admin.
+    public byte[]? BatchRowVersion { get; set; }
+
+    public byte[]? StockRowVersion { get; set; }
+
+    public List<BillImportValidationMessageDto> ValidationMessages { get; set; } = [];
+}
+
+// ======================================================
+// NEW PRODUCT / MATCH REVIEW PREVIEW
+// ======================================================
+
+public sealed class BillImportNewProductDto
+{
+    // Internal correlation value. Never display to admin.
+    public Guid ItemId { get; set; }
+
+    public int InvoiceLineNumber { get; set; }
+
+    public string ExtractedProductName { get; set; } = string.Empty;
+
+    // Product setup fields.
+    public string ProductName { get; set; } = string.Empty;
+
+    public string DefaultMetric { get; set; } = "pcs";
+
+    public List<string> PossibleMetrics { get; set; } = [];
+
+    /// <summary>
+    /// Product-specific conversions from each additional metric to the default metric.
+    /// BaseQuantity represents how many default units are contained in one selected unit.
+    /// </summary>
+    public List<ProductUnitConversionDto> UnitConversions { get; set; } = [];
+
+    public string? CategoryName { get; set; }
+
+    public decimal? CategoryConfidence { get; set; }
+
+    public string? CategoryEvidence { get; set; }
+
+    // Internal category reference. Never display to admin.
+    public Guid? CategoryId { get; set; }
+
+    public decimal ReorderQuantity { get; set; }
+
+    public bool IsActive { get; set; } = true;
+
+    // Product matching information.
+    // Matched, NeedsReview or NewProductCandidate.
+    public string MatchStatus { get; set; } = "NeedsReview";
+
+    // Expected range: 0 to 1.
+    public decimal MatchConfidence { get; set; }
+
+    public string? SuggestedCandidateKey { get; set; }
+
+    // Backend reference only.
+    public string? SuggestedProductId { get; set; }
+
+    public string? MatchReason { get; set; }
+
+    public List<BillImportProductMatchAlternativeDto> MatchAlternatives { get; set; } = [];
+
+    // Initial inventory and batch information.
+    public decimal InitialQuantity { get; set; }
+
+    // Unit in which the supplier invoice quantity was supplied.
+    public string InitialMetric { get; set; } = string.Empty;
+
+    public decimal? Weight { get; set; }
+
+    public string? WeightUnit { get; set; }
+
+    public decimal? PackQuantity { get; set; }
+
+    public string? PackUnit { get; set; }
+
+    public string? MetricRelationship { get; set; }
+
+    public string? PackagingEvidence { get; set; }
+
+    public decimal? PackagingConfidence { get; set; }
+
+    public DateTime? PurchaseDate { get; set; }
+
+    public DateTime? ExpiryDate { get; set; }
+
+    public decimal? Mrp { get; set; }
+
+    public decimal CostPrice { get; set; }
+
+    // Required only when creating a genuinely new product.
+    public BillImportMarginDto Margins { get; set; } = new();
+
+    public List<BillImportValidationMessageDto> ValidationMessages { get; set; } = [];
+}
+
+// ======================================================
+// PRODUCT MATCH ALTERNATIVES
+// ======================================================
+
+public sealed class BillImportProductMatchAlternativeDto
+{
+    public string CandidateKey { get; set; } = string.Empty;
+
+    // Backend-only reference to a tenant inventory product.
+    public string ProductId { get; set; } = string.Empty;
+
+    public string ProductName { get; set; } = string.Empty;
+
+    // Expected range: 0 to 1.
+    public decimal Confidence { get; set; }
+
+    public string Reason { get; set; } = string.Empty;
+}
+
+// ======================================================
+// PRODUCT MARGINS
+// ======================================================
+
+public sealed class BillImportMarginDto
+{
+    [Range(typeof(decimal), "0", "100")]
+    public decimal MarginAdmin { get; set; }
+
+    [Range(typeof(decimal), "0", "100")]
+    public decimal MarginSalesman { get; set; }
+
+    [Range(typeof(decimal), "0", "100")]
+    public decimal MarginDiamondRetailer { get; set; }
+
+    [Range(typeof(decimal), "0", "100")]
+    public decimal MarginGoldRetailer { get; set; }
+
+    [Range(typeof(decimal), "0", "100")]
+    public decimal MarginSilverRetailer { get; set; }
+
+    [Range(typeof(decimal), "0", "100")]
+    public decimal MarginCustomer { get; set; }
+}
+
+// ======================================================
+// DATABASE-ALIGNED INVOICE LINE
+// ======================================================
+
+public sealed class BillImportInvoiceLineDto
+{
+    public int LineNumber { get; set; }
+
+    // Original name from supplier invoice.
+    public string ProductName { get; set; } = string.Empty;
+
+    // Total physical quantity including identified free quantity.
+    public decimal Quantity { get; set; }
+
+    public string? Unit { get; set; }
+
+    public DateTime? PurchaseDate { get; set; }
+
+    public DateTime? ExpiryDate { get; set; }
+
+    public decimal? Weight { get; set; }
+
+    public string? WeightUnit { get; set; }
+
+    public string? CategoryName { get; set; }
+
+    public decimal? CategoryConfidence { get; set; }
+
+    public string? CategoryEvidence { get; set; }
+
+    public decimal? PackQuantity { get; set; }
+
+    public string? PackUnit { get; set; }
+
+    public string? MetricRelationship { get; set; }
+
+    public string? PackagingEvidence { get; set; }
+
+    public decimal? PackagingConfidence { get; set; }
+
+    public decimal? Mrp { get; set; }
+
+    public decimal? CostPrice { get; set; }
+
+    public List<string> Warnings { get; set; } = [];
+}
+
+// ======================================================
+// IMPORT SUMMARY
+// ======================================================
+
+public sealed class BillImportSummaryDto
+{
+    public int TotalInvoiceItems { get; set; }
+
+    public int ExistingProducts { get; set; }
+
+    public int NewProducts { get; set; }
+
+    public int NewBatches { get; set; }
+
+    // Retained for compatibility with the existing preview UI.
+    // Supplier onboarding does not update existing batches.
+    public int UpdatedBatches { get; set; }
+
+    public int ItemsNeedingReview { get; set; }
+
+    public int ValidationErrors { get; set; }
+
+    public int ValidationWarnings { get; set; }
+}
+
+// ======================================================
+// VALIDATION
+// ======================================================
+
+public sealed class BillImportValidationMessageDto
+{
+    public string Code { get; set; } = string.Empty;
+
+    // Error, Warning or Info.
+    public string Severity { get; set; } = "Warning";
+
+    public string Message { get; set; } = string.Empty;
+
+    // Internal correlation value.
+    public Guid? ItemId { get; set; }
+
+    public string? Field { get; set; }
+}
+
+// ======================================================
+// ADMIN APPROVAL
+// ======================================================
+
+public sealed class ConfirmBillImportRequestDto
+{
+    [Required]
+    public Guid ImportId { get; set; }
+
+    public List<ConfirmExistingProductImportDto> ExistingProducts { get; set; } = [];
+
+    public List<ConfirmNewProductImportDto> NewProducts { get; set; } = [];
+}
+
+// ======================================================
+// EXISTING PRODUCT CONFIRMATION
+// ======================================================
+
+public sealed class ConfirmExistingProductImportDto
+{
+    public Guid ItemId { get; set; }
+
+    // Backend validates against the saved preview and tenant.
+    public string ProductId { get; set; } = string.Empty;
+
+    // Retained for request compatibility.
+    // The confirmation service must ignore this field.
+    // Existing product margins are never modified by onboarding.
+    public BillImportMarginDto? Margins { get; set; }
+
+    public List<ConfirmBatchImportDto> Batches { get; set; } = [];
+}
+
+// ======================================================
+// NEW BATCH CONFIRMATION
+// ======================================================
+
+public sealed class ConfirmBatchImportDto
+{
+    public Guid ItemId { get; set; }
+
+    // Must remain null for supplier onboarding.
+    // Backend rejects attempts to update existing batches.
+    public Guid? ExistingBatchId { get; set; }
+
+    [Range(typeof(decimal), "0.000001", "999999999")]
+    public decimal InvoiceQuantity { get; set; }
+
+    // Original supplier invoice unit. Stock is persisted in the product default metric.
+    [Required]
+    [StringLength(50)]
+    public string InvoiceMetric { get; set; } = string.Empty;
+
+    public DateTime? PurchaseDate { get; set; }
+
+    public DateTime? ExpiryDate { get; set; }
+
+    [Range(typeof(decimal), "0", "999999999")]
+    public decimal? Weight { get; set; }
+
+    [Range(typeof(decimal), "0.000001", "999999999")]
+    public decimal Mrp { get; set; }
+
+    [Range(typeof(decimal), "0.000001", "999999999")]
+    public decimal CostPrice { get; set; }
+
+    // Internal concurrency values.
+    public byte[]? BatchRowVersion { get; set; }
+
+    public byte[]? StockRowVersion { get; set; }
+}
+
+// ======================================================
+// NEW PRODUCT CONFIRMATION
+// ======================================================
+
+public sealed class ConfirmNewProductImportDto
+{
+    public Guid ItemId { get; set; }
+
+    // NewProduct or ExistingProduct.
+    // ExistingProduct means the admin selected an existing
+    // tenant product for this invoice line.
+    public string Resolution { get; set; } = "NewProduct";
+
+    // Required when Resolution is ExistingProduct.
+    public string? SelectedProductId { get; set; }
+
+    [Required]
+    [StringLength(200, MinimumLength = 2)]
+    public string ProductName { get; set; } = string.Empty;
+
+    [Required]
+    public string DefaultMetric { get; set; } = "pcs";
+
+    public List<string> PossibleMetrics { get; set; } = [];
+
+    /// <summary>
+    /// Product-specific conversions from each additional metric to the default metric.
+    /// BaseQuantity represents how many default units are contained in one selected unit.
+    /// </summary>
+    public List<ProductUnitConversionDto> UnitConversions { get; set; } = [];
+
+    [Required]
+    public Guid CategoryId { get; set; }
+
+    [Range(typeof(decimal), "0", "999999999")]
+    public decimal ReorderQuantity { get; set; }
+
+    public bool IsActive { get; set; } = true;
+
+    [Range(typeof(decimal), "0.000001", "999999999")]
+    public decimal InitialQuantity { get; set; }
+
+    // Original invoice unit for the initial quantity.
+    [Required]
+    [StringLength(50)]
+    public string InitialMetric { get; set; } = string.Empty;
+
+    public DateTime? PurchaseDate { get; set; }
+
+    public DateTime? ExpiryDate { get; set; }
+
+    [Range(typeof(decimal), "0", "999999999")]
+    public decimal? Weight { get; set; }
+
+    [Range(typeof(decimal), "0.000001", "999999999")]
+    public decimal Mrp { get; set; }
+
+    [Range(typeof(decimal), "0.000001", "999999999")]
+    public decimal CostPrice { get; set; }
+
+    // Margins are required only for genuinely new products.
+    [Required]
+    public BillImportMarginDto Margins { get; set; } = new();
+}

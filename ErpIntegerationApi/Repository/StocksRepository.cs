@@ -12,12 +12,14 @@ internal class StocksRepository : IStocksRepository
 
     public StocksRepository(IDbConnectionManager connectionManager)
     {
-        _connectionManager = connectionManager;
+        _connectionManager = connectionManager
+            ?? throw new ArgumentNullException(nameof(connectionManager));
     }
 
     public async Task<IEnumerable<Stock>> GetByProductAsync(
         Guid tenantId,
-        string productId)
+        string productId,
+        IDbTransaction? transaction = null)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 
@@ -27,13 +29,15 @@ internal class StocksRepository : IStocksRepository
             {
                 TenantId = tenantId,
                 ProductId = productId
-            });
+            },
+            transaction: transaction);
     }
 
     public async Task<Stock?> GetByBatchAsync(
         Guid tenantId,
         string productId,
-        Guid batchId)
+        Guid batchId,
+        IDbTransaction? transaction = null)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 
@@ -44,7 +48,8 @@ internal class StocksRepository : IStocksRepository
                 TenantId = tenantId,
                 ProductId = productId,
                 BatchId = batchId
-            });
+            },
+            transaction: transaction);
     }
 
     public async Task<int> CreateAsync(
@@ -56,7 +61,7 @@ internal class StocksRepository : IStocksRepository
         return await connection.ExecuteAsync(
             StockQueries.Create,
             stock,
-            transaction);
+            transaction: transaction);
     }
 
     public async Task<Stock?> GetForUpdateAsync(
@@ -65,6 +70,8 @@ internal class StocksRepository : IStocksRepository
         Guid batchId,
         IDbTransaction transaction)
     {
+        ArgumentNullException.ThrowIfNull(transaction);
+
         var connection = await _connectionManager.GetConnectionAsync();
 
         return await connection.QuerySingleOrDefaultAsync<Stock>(
@@ -75,19 +82,21 @@ internal class StocksRepository : IStocksRepository
                 ProductId = productId,
                 BatchId = batchId
             },
-            transaction);
+            transaction: transaction);
     }
 
     public async Task<bool> UpdateQuantityAsync(
         Stock stock,
         IDbTransaction transaction)
     {
+        ArgumentNullException.ThrowIfNull(transaction);
+
         var connection = await _connectionManager.GetConnectionAsync();
 
         var affectedRows = await connection.ExecuteAsync(
             StockQueries.UpdateQuantity,
             stock,
-            transaction);
+            transaction: transaction);
 
         return affectedRows > 0;
     }
@@ -100,6 +109,13 @@ internal class StocksRepository : IStocksRepository
         byte[] rowVersion,
         IDbTransaction transaction)
     {
+        ArgumentNullException.ThrowIfNull(transaction);
+
+        if (quantity <= 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(quantity),
+                "Quantity must be greater than zero.");
+
         var connection = await _connectionManager.GetConnectionAsync();
 
         var affectedRows = await connection.ExecuteAsync(
@@ -112,7 +128,7 @@ internal class StocksRepository : IStocksRepository
                 Quantity = quantity,
                 RowVersion = rowVersion
             },
-            transaction);
+            transaction: transaction);
 
         return affectedRows > 0;
     }
@@ -125,6 +141,13 @@ internal class StocksRepository : IStocksRepository
         byte[] rowVersion,
         IDbTransaction transaction)
     {
+        ArgumentNullException.ThrowIfNull(transaction);
+
+        if (quantity <= 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(quantity),
+                "Quantity must be greater than zero.");
+
         var connection = await _connectionManager.GetConnectionAsync();
 
         var affectedRows = await connection.ExecuteAsync(
@@ -137,7 +160,7 @@ internal class StocksRepository : IStocksRepository
                 Quantity = quantity,
                 RowVersion = rowVersion
             },
-            transaction);
+            transaction: transaction);
 
         return affectedRows > 0;
     }
@@ -148,6 +171,8 @@ internal class StocksRepository : IStocksRepository
         Guid batchId,
         IDbTransaction transaction)
     {
+        ArgumentNullException.ThrowIfNull(transaction);
+
         var connection = await _connectionManager.GetConnectionAsync();
 
         return await connection.ExecuteAsync(
@@ -158,6 +183,6 @@ internal class StocksRepository : IStocksRepository
                 ProductId = productId,
                 BatchId = batchId
             },
-            transaction);
+            transaction: transaction);
     }
 }

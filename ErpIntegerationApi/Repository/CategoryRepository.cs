@@ -1,4 +1,5 @@
-﻿using Dapper;
+﻿
+using Dapper;
 using ErpIntegerationApi.Infrastructure.Database;
 using ErpIntegerationApi.Infrastructure.Database.SqlQueries;
 using ErpIntegerationApi.Models.External;
@@ -15,13 +16,16 @@ internal class CategoryRepository : ICategoryRepository
         _connectionManager = connectionManager;
     }
 
-    public async Task<IEnumerable<Category>> GetAllAsync(Guid tenantId)
+    public async Task<IEnumerable<Category>> GetAllAsync(
+        Guid tenantId,
+        IDbTransaction? transaction = null)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 
         return await connection.QueryAsync<Category>(
             CategoryQueries.GetAll,
-            new { TenantId = tenantId });
+            new { TenantId = tenantId },
+            transaction: transaction);
     }
 
     public async Task<Category?> GetByNameAsync(

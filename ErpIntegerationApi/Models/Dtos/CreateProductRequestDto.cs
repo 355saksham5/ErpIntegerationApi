@@ -13,6 +13,8 @@ public sealed class CreateProductRequestDto
 
     public List<string> PossibleMetrics { get; set; } = [];
 
+    public List<ProductUnitConversionDto> UnitConversions { get; set; } = [];
+
     public string? ImagePath { get; set; }
 
     [Range(typeof(decimal), "0", "999999999")]

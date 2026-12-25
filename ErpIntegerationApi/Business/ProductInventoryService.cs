@@ -45,20 +45,18 @@ public sealed class ProductInventoryService : IProductInventoryService
                 tenantId,
                 product.ProductId)).ToList();
 
-            var stocks = await _stocksRepository.GetByProductAsync(
+            var stocks = (await _stocksRepository.GetByProductAsync(
                 tenantId,
-                product.ProductId);
+                product.ProductId)).ToList();
 
             var margins = await _marginDataRepository.GetByProductAsync(
                 tenantId,
                 product.ProductId);
 
-            // Oldest purchased batch determines the summary prices.
             var oldestBatch = batches
                 .OrderBy(batch => batch.PurchaseDate)
                 .FirstOrDefault();
 
-            // Sum stock from every batch.
             var availableQuantity = stocks.Sum(
                 stock => stock.AvailableQuantity);
 
@@ -68,6 +66,11 @@ public sealed class ProductInventoryService : IProductInventoryService
                 Name = product.Name,
                 ImagePath = product.ImagePath,
                 DefaultMetric = product.DefaultMetric.ToString(),
+
+                PossibleMetrics = product.PossibleMetrics
+                    .Select(metric => metric.ToString())
+                    .ToList(),
+
                 ReorderQuantity = product.ReorderQuantity,
                 ProductSaleTillDate = product.ProductSaleTillDate,
                 AvailableQuantity = availableQuantity,
@@ -99,7 +102,6 @@ public sealed class ProductInventoryService : IProductInventoryService
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        // Confirm the product belongs to the requested tenant.
         var product = await _productRepository.GetByIdAsync(
             tenantId,
             productId);
@@ -118,25 +120,26 @@ public sealed class ProductInventoryService : IProductInventoryService
             productId);
 
         var stockByBatch = stocks.ToDictionary(
-            stock => stock.BatchId,
-            stock => stock.AvailableQuantity);
+            stock => stock.BatchId);
 
         return batches
             .OrderBy(batch => batch.PurchaseDate)
-            .Select(batch => new ProductBatchInventoryDto
+            .Select(batch =>
             {
-                BatchId = batch.BatchId,
-                ExpiryDate = batch.ExpiryDate,
-                PurchaseDate = batch.PurchaseDate,
-                Weight = batch.Weight,
-                Mrp = batch.Mrp,
-                CostPrice = batch.CostPrice,
-                AvailableQuantity = stockByBatch.TryGetValue(
-                    batch.BatchId,
-                    out var quantity)
-                        ? quantity
-                        : 0,
-                RowVersion = batch.RowVersion
+                stockByBatch.TryGetValue(batch.BatchId, out var stock);
+
+                return new ProductBatchInventoryDto
+                {
+                    BatchId = batch.BatchId,
+                    ExpiryDate = batch.ExpiryDate,
+                    PurchaseDate = batch.PurchaseDate,
+                    Weight = batch.Weight,
+                    Mrp = batch.Mrp,
+                    CostPrice = batch.CostPrice,
+                    AvailableQuantity = stock?.AvailableQuantity ?? 0,
+                    RowVersion = batch.RowVersion,
+                    StockRowVersion = stock?.RowVersion
+                };
             })
             .ToList();
     }

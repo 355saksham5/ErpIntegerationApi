@@ -36,7 +36,7 @@ internal static class ProductQueries
                                       ProductSaleTillDate,
                                       IsActive,
                                       RowVersion
-                                  FROM dbo.Products
+                                  FROM dbo.Products WITH (UPDLOCK, HOLDLOCK)
                                   WHERE TenantId = @TenantId
                                     AND ProductId = @ProductId;
                                   """;

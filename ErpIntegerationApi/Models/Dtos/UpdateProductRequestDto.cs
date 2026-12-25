@@ -13,6 +13,12 @@ public sealed class UpdateProductRequestDto
 
     public List<string> PossibleMetrics { get; set; } = [];
 
+    /// <summary>
+    /// Null means conversion definitions were not supplied.
+    /// An empty list means all conversion definitions should be removed.
+    /// </summary>
+    public List<ProductUnitConversionDto>? UnitConversions { get; set; }
+
     public string? ImagePath { get; set; }
 
     [Range(typeof(decimal), "0", "999999999")]
