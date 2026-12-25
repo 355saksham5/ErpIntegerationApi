@@ -5,6 +5,7 @@ using ErpIntegerationApi.Infrastructure.Authentication;
 using ErpIntegerationApi.Infrastructure.Database;
 using ErpIntegerationApi.Infrastructure.Storage;
 using ErpIntegerationApi.MapperProfiles;
+using ErpIntegerationApi.Models.Dtos;
 using ErpIntegerationApi.Models.Internal;
 using ErpIntegerationApi.Repository;
 
@@ -12,6 +13,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
+
 // ---------------------------------------------------------
 // Register Dapper type handlers
 // ---------------------------------------------------------
@@ -44,6 +46,49 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddHttpContextAccessor();
 
+// ---------------------------------------------------------
+// GEMINI AI CONFIGURATION
+// ---------------------------------------------------------
+
+builder.Services.Configure<GeminiOptions>(
+    builder.Configuration.GetSection(GeminiOptions.SectionName));
+
+builder.Services.Configure<BillProductMatchingOptions>(
+    builder.Configuration.GetSection(
+        BillProductMatchingOptions.SectionName));
+
+// Gemini for semantic product matching.
+builder.Services.AddHttpClient<ILlmClient, GeminiLlmClient>(
+    (serviceProvider, client) =>
+    {
+        var options = serviceProvider
+            .GetRequiredService<
+                Microsoft.Extensions.Options.IOptions<GeminiOptions>>()
+            .Value;
+
+        client.Timeout = TimeSpan.FromSeconds(
+            Math.Clamp(options.TimeoutSeconds, 10, 180));
+    });
+
+// Gemini for supplier invoice document extraction.
+builder.Services.AddHttpClient<
+    IBillDocumentLlmClient,
+    GeminiBillDocumentLlmClient>(
+    (serviceProvider, client) =>
+    {
+        var options = serviceProvider
+            .GetRequiredService<
+                Microsoft.Extensions.Options.IOptions<GeminiOptions>>()
+            .Value;
+
+        client.Timeout = TimeSpan.FromSeconds(
+            Math.Clamp(options.TimeoutSeconds, 10, 180));
+    });
+
+// ---------------------------------------------------------
+// CONTROLLERS
+// ---------------------------------------------------------
+
 builder.Services.AddControllers();
 
 // ---------------------------------------------------------
@@ -52,7 +97,6 @@ builder.Services.AddControllers();
 
 builder.Services.AddOpenApi(options =>
 {
-    // Register JWT Bearer security scheme.
     options.AddDocumentTransformer((document, context, cancellationToken) =>
     {
         document.Components ??= new OpenApiComponents();
@@ -72,7 +116,6 @@ builder.Services.AddOpenApi(options =>
         return Task.CompletedTask;
     });
 
-    // Apply security only to endpoints having [Authorize].
     options.AddOperationTransformer((operation, context, cancellationToken) =>
     {
         var requiresAuthorization =
@@ -142,6 +185,13 @@ builder.Services.AddScoped<IMarginDataService, MarginDataService>();
 builder.Services.AddScoped<IProductInventoryService, ProductInventoryService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 
+builder.Services.AddScoped<IBillProductMatcher, BillProductMatcher>();
+builder.Services.AddScoped<IBillDocumentExtractor, BillDocumentExtractor>();
+builder.Services.AddScoped<IBillImportService, BillImportService>();
+builder.Services.AddScoped<ISalesBillingService, SalesBillingService>();
+builder.Services.AddScoped<IVoiceBillInterpretationService, VoiceBillInterpretationService>();
+builder.Services.AddScoped<IVoiceBillMatchingService, VoiceBillMatchingService>();
+
 // ---------------------------------------------------------
 // REPOSITORIES
 // ---------------------------------------------------------
@@ -157,6 +207,8 @@ builder.Services.AddScoped<IMarginDataRepository, MarginDataRepository>();
 builder.Services.AddScoped<IProductUnitConversionRepository, ProductUnitConversionRepository>();
 builder.Services.AddScoped<IBillingLogRepository, BillingLogRepository>();
 builder.Services.AddScoped<IAuthRepository, AuthRepository>();
+builder.Services.AddScoped<IBillImportDraftRepository, BillImportDraftRepository>();
+builder.Services.AddScoped<ITenantBillSequenceRepository, TenantBillSequenceRepository>();
 
 // ---------------------------------------------------------
 // BUILD APPLICATION
@@ -170,16 +222,13 @@ var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
-    // Database migration
     var connectionString =
         app.Configuration.GetConnectionString("DefaultConnection");
 
     DatabaseMigrator.Migrate(connectionString);
 
-    // OpenAPI document
     app.MapOpenApi();
 
-    // Swagger UI
     app.UseSwaggerUI(options =>
     {
         options.SwaggerEndpoint(

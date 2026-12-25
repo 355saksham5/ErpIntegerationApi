@@ -1,0 +1,163 @@
+﻿namespace ErpIntegerationApi.Models.Dtos;
+
+/// <summary>
+/// Inventory-relevant information extracted from a supplier invoice.
+/// This is an extraction contract, not a database entity.
+/// Product matching, category resolution and inventory persistence
+/// remain separate responsibilities.
+/// </summary>
+public sealed class BillDocumentExtractionDto
+{
+    /// <summary>
+    /// Document-wide interpretation used to understand table headers,
+    /// shared units, packaging conventions and invoice context.
+    /// </summary>
+    public BillDocumentContextDto DocumentContext { get; set; } = new();
+
+    public List<BillDocumentExtractionLineDto> Items { get; set; } = [];
+
+    public List<string> ExtractionWarnings { get; set; } = [];
+}
+
+/// <summary>
+/// Interpretation of information that applies across the invoice
+/// or helps associate document-level details with individual rows.
+/// </summary>
+public sealed class BillDocumentContextDto
+{
+    /// <summary>
+    /// Brief description of the invoice layout and relevant structure.
+    /// </summary>
+    public string? LayoutSummary { get; set; }
+
+    /// <summary>
+    /// Relevant table headers, including headers spanning multiple columns.
+    /// </summary>
+    public List<string> TableHeaders { get; set; } = [];
+
+    /// <summary>
+    /// Shared unit or packaging conventions explicitly stated in the bill.
+    /// Do not include assumptions that cannot be tied to the document.
+    /// </summary>
+    public List<string> SharedConventions { get; set; } = [];
+
+    /// <summary>
+    /// Document-level notes that may help interpret individual invoice rows.
+    /// </summary>
+    public List<string> RelevantNotes { get; set; } = [];
+}
+
+/// <summary>
+/// Represents one invoice line and its extracted inventory attributes.
+/// </summary>
+public sealed class BillDocumentExtractionLineDto
+{
+    /// <summary>
+    /// Original invoice line position.
+    /// </summary>
+    public int LineNumber { get; set; }
+
+    /// <summary>
+    /// Original product name printed on the invoice.
+    /// Semantic product matching is performed separately.
+    /// </summary>
+    public string ProductName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Total physical quantity received, including explicitly
+    /// identified free quantity.
+    /// </summary>
+    public decimal Quantity { get; set; }
+
+    /// <summary>
+    /// Unit in which the supplier bills or quantities this line.
+    /// Kept for compatibility with the existing extraction workflow.
+    /// </summary>
+    public string? Unit { get; set; }
+
+    /// <summary>
+    /// Suggested category name inferred from the product and invoice context.
+    /// This is a suggestion only; it must be matched to a tenant category.
+    /// </summary>
+    public string? CategoryName { get; set; }
+
+    /// <summary>
+    /// Confidence from 0 to 1 for the suggested category.
+    /// Null when the category cannot be determined reliably.
+    /// </summary>
+    public decimal? CategoryConfidence { get; set; }
+
+    /// <summary>
+    /// Document evidence supporting the suggested category.
+    /// </summary>
+    public string? CategoryEvidence { get; set; }
+
+    /// <summary>
+    /// Numeric individual product or pack weight, when identifiable.
+    /// This must not be confused with total case/carton weight.
+    /// </summary>
+    public decimal? Weight { get; set; }
+
+    /// <summary>
+    /// Unit for Weight, such as g, kg, ml or l.
+    /// </summary>
+    public string? WeightUnit { get; set; }
+
+    /// <summary>
+    /// Number of individual packs/items contained in the invoice unit,
+    /// when explicitly stated or clearly established by invoice context.
+    /// </summary>
+    public decimal? PackQuantity { get; set; }
+
+    /// <summary>
+    /// Unit counted by PackQuantity, such as pcs, bottles or sachets.
+    /// </summary>
+    public string? PackUnit { get; set; }
+
+    /// <summary>
+    /// Human-readable relationship between invoice and product metrics,
+    /// for example "1 CASE = 20 PCS".
+    /// Only populate when supported by the invoice.
+    /// </summary>
+    public string? MetricRelationship { get; set; }
+
+    /// <summary>
+    /// Evidence from anywhere in the invoice supporting weight and
+    /// packaging interpretation, including row text, headers, notes
+    /// and shared document context.
+    /// </summary>
+    public string? PackagingEvidence { get; set; }
+
+    /// <summary>
+    /// Confidence from 0 to 1 for the packaging interpretation.
+    /// Null when no reliable interpretation is available.
+    /// </summary>
+    public decimal? PackagingConfidence { get; set; }
+
+    /// <summary>
+    /// Purchase date when explicitly available.
+    /// </summary>
+    public DateTime? PurchaseDate { get; set; }
+
+    /// <summary>
+    /// Product or batch expiry date when available.
+    /// </summary>
+    public DateTime? ExpiryDate { get; set; }
+
+    /// <summary>
+    /// Actual printed maximum retail price.
+    /// Never generated by AI or inferred by the backend.
+    /// </summary>
+    public decimal? Mrp { get; set; }
+
+    /// <summary>
+    /// Actual identifiable per-unit purchase cost.
+    /// Never generated by AI or inferred from unrelated prices.
+    /// </summary>
+    public decimal? CostPrice { get; set; }
+
+    /// <summary>
+    /// Extraction warnings specific to this invoice line.
+    /// </summary>
+    public List<string> Warnings { get; set; } = [];
+}

@@ -8,6 +8,12 @@ namespace ErpIntegerationApi.Repository;
 
 internal class BillingLogRepository : IBillingLogRepository
 {
+    private const string UpdateBillDataSql = @"
+        UPDATE dbo.BillingLogs
+        SET BillData = @BillData
+        WHERE TenantId = @TenantId
+          AND BillingLogId = @BillingLogId;";
+
     private readonly IDbConnectionManager _connectionManager;
 
     public BillingLogRepository(IDbConnectionManager connectionManager)
@@ -69,11 +75,27 @@ internal class BillingLogRepository : IBillingLogRepository
             });
     }
 
+    public async Task<BillingLogs?> GetByRequestIdAsync(
+        Guid tenantId,
+        Guid requestId)
+    {
+        var connection = await _connectionManager.GetConnectionAsync();
+
+        return await connection.QuerySingleOrDefaultAsync<BillingLogs>(
+            BillingLogQueries.GetByRequestId,
+            new
+            {
+                TenantId = tenantId,
+                RequestId = requestId
+            });
+    }
+
     public async Task<BillingLogs> CreateAsync(
         BillingLogs billingLog,
         IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = transaction?.Connection
+            ?? await _connectionManager.GetConnectionAsync();
 
         var generatedValues = await connection.QuerySingleAsync<BillingLogs>(
             BillingLogQueries.Create,
@@ -84,5 +106,36 @@ internal class BillingLogRepository : IBillingLogRepository
         billingLog.CreatedAt = generatedValues.CreatedAt;
 
         return billingLog;
+    }
+
+    public async Task<bool> UpdateBillDataAsync(
+        Guid tenantId,
+        Guid billingLogId,
+        string billData,
+        IDbTransaction? transaction = null)
+    {
+        if (tenantId == Guid.Empty)
+            throw new ArgumentException("Tenant ID is required.", nameof(tenantId));
+
+        if (billingLogId == Guid.Empty)
+            throw new ArgumentException("Billing log ID is required.", nameof(billingLogId));
+
+        if (string.IsNullOrWhiteSpace(billData))
+            throw new ArgumentException("Bill data is required.", nameof(billData));
+
+        var connection = transaction?.Connection
+            ?? await _connectionManager.GetConnectionAsync();
+
+        var affectedRows = await connection.ExecuteAsync(
+            UpdateBillDataSql,
+            new
+            {
+                TenantId = tenantId,
+                BillingLogId = billingLogId,
+                BillData = billData
+            },
+            transaction);
+
+        return affectedRows == 1;
     }
 }

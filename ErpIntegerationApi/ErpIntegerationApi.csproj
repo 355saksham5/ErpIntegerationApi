@@ -15,6 +15,9 @@
     <None Remove="Database\Scripts\009_CreateBillingLog.sql" />
     <None Remove="Database\Scripts\011_CreateOtpRequests.sql" />
     <None Remove="Database\Scripts\012_CreateUserDevices.sql" />
+    <None Remove="Database\Scripts\013_CreateBillImportDrafts.sql" />
+    <None Remove="Database\Scripts\014_AddSalesBillingSafeguards.sql" />
+    <None Remove="Database\Scripts\015_AllowIndependentSalesBillCustomers.sql" />
   </ItemGroup>
 
   <ItemGroup>
@@ -39,6 +42,9 @@
     <EmbeddedResource Include="Database\Scripts\009_CreateBillingLog.sql" />
     <EmbeddedResource Include="Database\Scripts\011_CreateOtpRequests.sql" />
     <EmbeddedResource Include="Database\Scripts\012_CreateUserDevices.sql" />
+    <EmbeddedResource Include="Database\Scripts\013_CreateBillImportDrafts.sql" />
+    <EmbeddedResource Include="Database\Scripts\014_AddSalesBillingSafeguards.sql" />
+    <EmbeddedResource Include="Database\Scripts\015_AllowIndependentSalesBillCustomers.sql" />
   </ItemGroup>
 
   <ItemGroup>
