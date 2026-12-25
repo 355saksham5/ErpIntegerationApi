@@ -82,6 +82,9 @@ public sealed class BillImportExistingBatchDto
 
     public decimal InvoiceQuantity { get; set; }
 
+    // Unit printed on the supplier invoice; quantity is converted to the product default metric for stock.
+    public string? InvoiceMetric { get; set; }
+
     public decimal AfterStockQuantity { get; set; }
 
     // Purchase date comparison.
@@ -160,6 +163,12 @@ public sealed class BillImportNewProductDto
 
     public List<string> PossibleMetrics { get; set; } = [];
 
+    /// <summary>
+    /// Product-specific conversions from each additional metric to the default metric.
+    /// BaseQuantity represents how many default units are contained in one selected unit.
+    /// </summary>
+    public List<ProductUnitConversionDto> UnitConversions { get; set; } = [];
+
     public string? CategoryName { get; set; }
 
     public decimal? CategoryConfidence { get; set; }
@@ -191,6 +200,9 @@ public sealed class BillImportNewProductDto
 
     // Initial inventory and batch information.
     public decimal InitialQuantity { get; set; }
+
+    // Unit in which the supplier invoice quantity was supplied.
+    public string InitialMetric { get; set; } = string.Empty;
 
     public decimal? Weight { get; set; }
 
@@ -403,6 +415,11 @@ public sealed class ConfirmBatchImportDto
     [Range(typeof(decimal), "0.000001", "999999999")]
     public decimal InvoiceQuantity { get; set; }
 
+    // Original supplier invoice unit. Stock is persisted in the product default metric.
+    [Required]
+    [StringLength(50)]
+    public string InvoiceMetric { get; set; } = string.Empty;
+
     public DateTime? PurchaseDate { get; set; }
 
     public DateTime? ExpiryDate { get; set; }
@@ -447,6 +464,12 @@ public sealed class ConfirmNewProductImportDto
 
     public List<string> PossibleMetrics { get; set; } = [];
 
+    /// <summary>
+    /// Product-specific conversions from each additional metric to the default metric.
+    /// BaseQuantity represents how many default units are contained in one selected unit.
+    /// </summary>
+    public List<ProductUnitConversionDto> UnitConversions { get; set; } = [];
+
     [Required]
     public Guid CategoryId { get; set; }
 
@@ -457,6 +480,11 @@ public sealed class ConfirmNewProductImportDto
 
     [Range(typeof(decimal), "0.000001", "999999999")]
     public decimal InitialQuantity { get; set; }
+
+    // Original invoice unit for the initial quantity.
+    [Required]
+    [StringLength(50)]
+    public string InitialMetric { get; set; } = string.Empty;
 
     public DateTime? PurchaseDate { get; set; }
 

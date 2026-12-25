@@ -261,6 +261,50 @@ public sealed class ProductController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// Retrieves the configured unit conversion relationships for a product.
+    /// Tenant scope is taken from the authenticated tenant context.
+    /// </summary>
+    [HttpGet("{productId}/UnitConversions")]
+    [ProducesResponseType(typeof(IEnumerable<ProductUnitConversionDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetProductUnitConversionsAsync(
+        string productId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(productId))
+        {
+            return BadRequest(new
+            {
+                success = false,
+                message = "A valid product ID is required."
+            });
+        }
+
+        try
+        {
+            var conversions = await _productService.GetUnitConversionsAsync(
+                _tenantContext.TenantId,
+                productId,
+                cancellationToken);
+
+            return Ok(new
+            {
+                success = true,
+                message = "Product unit conversions retrieved successfully.",
+                data = conversions
+            });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new
+            {
+                success = false,
+                message = ex.Message
+            });
+        }
+    }
+
     [HttpPut("{productId}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

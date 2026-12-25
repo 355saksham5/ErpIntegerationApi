@@ -1,5 +1,4 @@
-﻿
-using System.Data;
+﻿using System.Data;
 using System.Text.Json;
 using ErpIntegerationApi.Models.Dtos;
 using ErpIntegerationApi.Models.External;
@@ -24,6 +23,7 @@ internal sealed class SalesBillingService : ISalesBillingService
     private readonly IBatchRepository _batchRepository;
     private readonly IStocksRepository _stocksRepository;
     private readonly IMarginDataRepository _marginDataRepository;
+    private readonly IProductUnitConversionRepository _productUnitConversionRepository;
 
     public SalesBillingService(
         ITenantContext tenantContext,
@@ -34,7 +34,8 @@ internal sealed class SalesBillingService : ISalesBillingService
         IProductRepository productRepository,
         IBatchRepository batchRepository,
         IStocksRepository stocksRepository,
-        IMarginDataRepository marginDataRepository)
+        IMarginDataRepository marginDataRepository,
+        IProductUnitConversionRepository productUnitConversionRepository)
     {
         _tenantContext = tenantContext;
         _transaction = transaction;
@@ -45,6 +46,7 @@ internal sealed class SalesBillingService : ISalesBillingService
         _batchRepository = batchRepository;
         _stocksRepository = stocksRepository;
         _marginDataRepository = marginDataRepository;
+        _productUnitConversionRepository = productUnitConversionRepository;
     }
 
     public async Task<SalesBillResponseDto> CreateBillAsync(
@@ -145,10 +147,24 @@ internal sealed class SalesBillingService : ISalesBillingService
                         $"Unit '{requestedItem.Unit}' is not configured for '{product.Name}'.");
                 }
 
+                var conversions = await _productUnitConversionRepository.GetByProductAsync(
+                    tenantId,
+                    product.ProductId,
+                    dbTransaction);
+
+                var conversionRate = ProductMetricConversionCalculator.GetRateToDefaultMetric(
+                    product.DefaultMetric,
+                    requestedItem.Unit,
+                    conversions);
+
+                // Stock is always stored in the product's default metric.
+                // Convert the selected sales quantity before FIFO allocation.
+                var baseQuantity = checked(requestedItem.Quantity * conversionRate);
+
                 var allocation = await AllocateAndLockStockAsync(
                     tenantId,
                     product.ProductId,
-                    requestedItem.Quantity,
+                    baseQuantity,
                     dbTransaction,
                     cancellationToken);
 
@@ -177,8 +193,13 @@ internal sealed class SalesBillingService : ISalesBillingService
                     throw new InvalidOperationException(
                         $"Margin for '{product.Name}' must be between 0 and 100.");
 
+                // Pricing calculator returns CP per default metric. Convert it
+                // to the selected sales metric before applying the margin.
+                var selectedUnitCostPrice = checked(
+                    pricing.CostPrice * conversionRate);
+
                 var sellingPrice = decimal.Round(
-                    pricing.CostPrice * (1 + marginPercent / 100m),
+                    selectedUnitCostPrice * (1 + marginPercent / 100m),
                     2,
                     MidpointRounding.AwayFromZero);
 
@@ -194,7 +215,7 @@ internal sealed class SalesBillingService : ISalesBillingService
                     ProductName = product.Name,
                     Quantity = requestedItem.Quantity,
                     Unit = requestedItem.Unit,
-                    CostPrice = pricing.CostPrice,
+                    CostPrice = selectedUnitCostPrice,
                     MarginPercent = marginPercent,
                     SellingPrice = sellingPrice,
                     Total = total,

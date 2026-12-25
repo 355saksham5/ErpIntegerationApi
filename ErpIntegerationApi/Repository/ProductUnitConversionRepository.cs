@@ -18,9 +18,11 @@ internal class ProductUnitConversionRepository : IProductUnitConversionRepositor
 
     public async Task<IEnumerable<ProductUnitConversion>> GetByProductAsync(
         Guid tenantId,
-        string productId)
+        string productId,
+        IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = transaction?.Connection
+            ?? await _connectionManager.GetConnectionAsync();
 
         return await connection.QueryAsync<ProductUnitConversion>(
             ProductUnitConversionQueries.GetByProduct,
@@ -28,10 +30,13 @@ internal class ProductUnitConversionRepository : IProductUnitConversionRepositor
             {
                 TenantId = tenantId,
                 ProductId = productId
-            });
+            },
+            transaction);
     }
 
-    public async Task<ProductUnitConversion?> GetByIdAsync(Guid tenantId, Guid id)
+    public async Task<ProductUnitConversion?> GetByIdAsync(
+        Guid tenantId,
+        Guid id)
     {
         var connection = await _connectionManager.GetConnectionAsync();
 
@@ -44,9 +49,12 @@ internal class ProductUnitConversionRepository : IProductUnitConversionRepositor
             });
     }
 
-    public async Task<Guid> CreateAsync(ProductUnitConversion conversion, IDbTransaction? transaction = null)
+    public async Task<Guid> CreateAsync(
+        ProductUnitConversion conversion,
+        IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = transaction?.Connection
+            ?? await _connectionManager.GetConnectionAsync();
 
         return await connection.QuerySingleAsync<Guid>(
             ProductUnitConversionQueries.Create,
@@ -54,10 +62,12 @@ internal class ProductUnitConversionRepository : IProductUnitConversionRepositor
             transaction);
     }
 
-    public async Task<bool> UpdateAsync(ProductUnitConversion conversion,
+    public async Task<bool> UpdateAsync(
+        ProductUnitConversion conversion,
         IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = transaction?.Connection
+            ?? await _connectionManager.GetConnectionAsync();
 
         var affectedRows = await connection.ExecuteAsync(
             ProductUnitConversionQueries.Update,
@@ -67,11 +77,14 @@ internal class ProductUnitConversionRepository : IProductUnitConversionRepositor
         return affectedRows > 0;
     }
 
-    public async Task<bool> DeleteAsync(Guid tenantId, string productId,
+    public async Task<bool> DeleteAsync(
+        Guid tenantId,
+        string productId,
         Guid id,
         IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = transaction?.Connection
+            ?? await _connectionManager.GetConnectionAsync();
 
         var affectedRows = await connection.ExecuteAsync(
             ProductUnitConversionQueries.Delete,

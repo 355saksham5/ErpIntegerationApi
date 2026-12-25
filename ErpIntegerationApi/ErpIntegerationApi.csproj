@@ -18,6 +18,7 @@
     <None Remove="Database\Scripts\013_CreateBillImportDrafts.sql" />
     <None Remove="Database\Scripts\014_AddSalesBillingSafeguards.sql" />
     <None Remove="Database\Scripts\015_AllowIndependentSalesBillCustomers.sql" />
+    <None Remove="Database\Scripts\016_AllowCasMetricConversion.sql" />
   </ItemGroup>
 
   <ItemGroup>
@@ -45,6 +46,7 @@
     <EmbeddedResource Include="Database\Scripts\013_CreateBillImportDrafts.sql" />
     <EmbeddedResource Include="Database\Scripts\014_AddSalesBillingSafeguards.sql" />
     <EmbeddedResource Include="Database\Scripts\015_AllowIndependentSalesBillCustomers.sql" />
+    <EmbeddedResource Include="Database\Scripts\016_AllowCasMetricConversion.sql" />
   </ItemGroup>
 
   <ItemGroup>

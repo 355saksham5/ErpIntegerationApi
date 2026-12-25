@@ -28,4 +28,9 @@ public interface IProductService
         string productId,
         byte[] rowVersion,
         CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ProductUnitConversionDto>> GetUnitConversionsAsync(
+        Guid tenantId,
+        string productId,
+        CancellationToken cancellationToken);
 }

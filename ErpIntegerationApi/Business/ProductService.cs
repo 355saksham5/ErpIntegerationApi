@@ -14,6 +14,7 @@ public sealed class ProductService : IProductService
     private readonly IMarginDataRepository _marginDataRepository;
     private readonly IBatchRepository _batchRepository;
     private readonly IStocksRepository _stocksRepository;
+    private readonly IProductUnitConversionRepository _productUnitConversionRepository;
     private readonly ITransaction _transaction;
     private readonly ILogger<ProductService> _logger;
 
@@ -24,6 +25,7 @@ public sealed class ProductService : IProductService
         IMarginDataRepository marginDataRepository,
         IBatchRepository batchRepository,
         IStocksRepository stocksRepository,
+        IProductUnitConversionRepository productUnitConversionRepository,
         ITransaction transaction,
         ILogger<ProductService> logger)
     {
@@ -33,6 +35,7 @@ public sealed class ProductService : IProductService
         _marginDataRepository = marginDataRepository;
         _batchRepository = batchRepository;
         _stocksRepository = stocksRepository;
+        _productUnitConversionRepository = productUnitConversionRepository;
         _transaction = transaction;
         _logger = logger;
     }
@@ -67,6 +70,9 @@ public sealed class ProductService : IProductService
 
         if (!possibleMetrics.Contains(defaultMetric))
             possibleMetrics.Insert(0, defaultMetric);
+
+        var conversions = NormalizeAndValidateConversions(
+            request.UnitConversions, defaultMetric, possibleMetrics);
 
         var productId = Guid.NewGuid().ToString("N");
 
@@ -112,6 +118,9 @@ public sealed class ProductService : IProductService
             await _marginDataRepository.CreateAsync(
                 marginData, dbTransaction);
 
+            await ReplaceProductConversionsAsync(
+                tenantId, productId, conversions, dbTransaction, cancellationToken);
+
             cancellationToken.ThrowIfCancellationRequested();
 
             var categoryUpdated =
@@ -154,34 +163,75 @@ public sealed class ProductService : IProductService
         ValidateTenantAndProduct(tenantId, productId);
         ValidateProductName(request.Name);
         ValidateRowVersion(request.RowVersion, "Product");
-
         cancellationToken.ThrowIfCancellationRequested();
 
-        var existingProduct = await _productRepository.GetByIdAsync(
-            tenantId, productId);
-
-        if (existingProduct is null)
-            return false;
-
-        ApplyProductChanges(existingProduct, request);
-
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var updated = await _productRepository.UpdateAsync(existingProduct);
-
-        if (!updated)
+        try
         {
+            await _transaction.BeginTransactionAsync(
+                IsolationLevel.Serializable, cancellationToken);
+
+            var dbTransaction = GetCurrentTransaction();
+            var existingProduct = await _productRepository.GetByIdAsync(
+                tenantId, productId, dbTransaction);
+
+            if (existingProduct is null ||
+                !VersionsMatch(existingProduct.RowVersion, request.RowVersion))
+            {
+                throw new DBConcurrencyException(
+                    "Product was modified or could not be found. Refresh and try again.");
+            }
+
+            var defaultMetric = ParseMetric(request.DefaultMetric);
+            var possibleMetrics = ParseMetrics(request.PossibleMetrics);
+            if (!possibleMetrics.Contains(defaultMetric))
+                possibleMetrics.Insert(0, defaultMetric);
+
+            // A null conversion list means this client did not submit conversion
+            // data. Preserve existing relationships for backward compatibility.
+            // An empty list explicitly removes all conversion relationships.
+            var conversions = request.UnitConversions is null
+                ? null
+                : NormalizeAndValidateConversions(
+                    request.UnitConversions, defaultMetric, possibleMetrics);
+
+            ApplyProductChanges(existingProduct, request);
+
+            var updated = await _productRepository.UpdateAsync(
+                existingProduct, dbTransaction);
+
+            if (!updated)
+                throw new DBConcurrencyException(
+                    "Product update failed because the product was modified.");
+
+            if (conversions is not null)
+            {
+                await ReplaceProductConversionsAsync(
+                    tenantId, productId, conversions, dbTransaction, cancellationToken);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            await _transaction.CommitTransactionAsync(cancellationToken);
+
+            _logger.LogInformation(
+                "Product {ProductId} updated for tenant {TenantId}.",
+                productId, tenantId);
+
+            return true;
+        }
+        catch (DBConcurrencyException ex)
+        {
+            await RollbackSafelyAsync("updating product", productId);
             _logger.LogWarning(
-                "Product update failed or rowversion conflict. ProductId: {ProductId}.",
-                productId);
+                ex,
+                "Product update concurrency conflict. TenantId: {TenantId}, ProductId: {ProductId}.",
+                tenantId, productId);
             return false;
         }
-
-        _logger.LogInformation(
-            "Product {ProductId} updated for tenant {TenantId}.",
-            productId, tenantId);
-
-        return true;
+        catch
+        {
+            await RollbackSafelyAsync("updating product", productId);
+            throw;
+        }
     }
 
     #endregion
@@ -220,6 +270,20 @@ public sealed class ProductService : IProductService
             throw new ArgumentException(
                 "The same batch cannot be submitted more than once.");
 
+        var requestedDefaultMetric = ParseMetric(request.Product.DefaultMetric);
+        var requestedPossibleMetrics = ParseMetrics(request.Product.PossibleMetrics);
+        if (!requestedPossibleMetrics.Contains(requestedDefaultMetric))
+            requestedPossibleMetrics.Insert(0, requestedDefaultMetric);
+
+        // Preserve existing conversions when an older client omits this field.
+        // An explicitly supplied empty list means remove all conversions.
+        var requestedConversions = request.Product.UnitConversions is null
+            ? null
+            : NormalizeAndValidateConversions(
+                request.Product.UnitConversions,
+                requestedDefaultMetric,
+                requestedPossibleMetrics);
+
         cancellationToken.ThrowIfCancellationRequested();
 
         try
@@ -251,6 +315,13 @@ public sealed class ProductService : IProductService
             if (!productUpdated)
                 throw new DBConcurrencyException(
                     "Product update failed because the product was modified.");
+
+            if (requestedConversions is not null)
+            {
+                await ReplaceProductConversionsAsync(
+                    tenantId, productId, requestedConversions,
+                    dbTransaction, cancellationToken);
+            }
 
             await UpdateMarginsAsync(
                 tenantId, productId, request.Margins, dbTransaction);
@@ -556,6 +627,201 @@ public sealed class ProductService : IProductService
 
     #endregion
 
+    #region Product Unit Conversion Retrieval
+
+    public async Task<IReadOnlyList<ProductUnitConversionDto>> GetUnitConversionsAsync(
+        Guid tenantId,
+        string productId,
+        CancellationToken cancellationToken)
+    {
+        ValidateTenantAndProduct(tenantId, productId);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var conversions = await _productUnitConversionRepository.GetByProductAsync(
+            tenantId, productId);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return conversions
+            .OrderBy(conversion => conversion.FromMetric)
+            .ThenBy(conversion => conversion.ToMetric)
+            .Select(conversion => new ProductUnitConversionDto
+            {
+                FromMetric = conversion.FromMetric.ToString(),
+                ToMetric = conversion.ToMetric.ToString(),
+                ConversionRate = conversion.ConversionRate
+            })
+            .ToList();
+    }
+
+    #endregion
+
+    #region Product Unit Conversions
+
+    private static List<ProductUnitConversion> NormalizeAndValidateConversions(
+        IEnumerable<ProductUnitConversionDto>? requestedConversions,
+        MetricEnum defaultMetric,
+        IReadOnlyCollection<MetricEnum> possibleMetrics)
+    {
+        var conversions = (requestedConversions ?? [])
+            .Select(item =>
+            {
+                ArgumentNullException.ThrowIfNull(item);
+                var fromMetric = ParseMetric(item.FromMetric);
+                var toMetric = ParseMetric(item.ToMetric);
+
+                if (fromMetric == toMetric)
+                    throw new ArgumentException(
+                        "A metric cannot be converted to itself.");
+
+                if (item.ConversionRate <= 0)
+                    throw new ArgumentException(
+                        "Metric conversion rates must be greater than zero.");
+
+                if (item.ConversionRate > 999999999999.999999m)
+                    throw new ArgumentException(
+                        "Metric conversion rate exceeds the supported range.");
+
+                if (!possibleMetrics.Contains(fromMetric) ||
+                    !possibleMetrics.Contains(toMetric))
+                    throw new ArgumentException(
+                        "Every conversion metric must be included in PossibleMetrics.");
+
+                return new ProductUnitConversion
+                {
+                    FromMetric = fromMetric,
+                    ToMetric = toMetric,
+                    ConversionRate = item.ConversionRate
+                };
+            })
+            .ToList();
+
+        var duplicatePairs = conversions
+            .GroupBy(x => (x.FromMetric, x.ToMetric))
+            .Any(group => group.Count() > 1);
+
+        if (duplicatePairs)
+            throw new ArgumentException(
+                "Duplicate metric conversion relationships are not allowed.");
+
+        // Reject contradictory paths/cycles while allowing conversions to be
+        // entered through any connected unit (not only the default metric).
+        ValidateConversionGraph(conversions, possibleMetrics);
+
+        // A product may have additional possible metrics without a known rate.
+        // They remain selectable only where the existing workflow permits it;
+        // no conversion is invented for them.
+        return conversions;
+    }
+
+    private static void ValidateConversionGraph(
+        IReadOnlyCollection<ProductUnitConversion> conversions,
+        IReadOnlyCollection<MetricEnum> possibleMetrics)
+    {
+        var graph = new Dictionary<MetricEnum, List<(MetricEnum Metric, decimal Rate)>>();
+
+        foreach (var metric in possibleMetrics)
+            graph[metric] = [];
+
+        foreach (var conversion in conversions)
+        {
+            graph[conversion.FromMetric].Add(
+                (conversion.ToMetric, conversion.ConversionRate));
+            graph[conversion.ToMetric].Add(
+                (conversion.FromMetric, 1m / conversion.ConversionRate));
+        }
+
+        var factors = new Dictionary<MetricEnum, decimal>();
+        const decimal tolerance = 0.000001m;
+
+        foreach (var startMetric in possibleMetrics)
+        {
+            if (factors.ContainsKey(startMetric))
+                continue;
+
+            factors[startMetric] = 1m;
+            var queue = new Queue<MetricEnum>();
+            queue.Enqueue(startMetric);
+
+            while (queue.Count > 0)
+            {
+                var current = queue.Dequeue();
+                foreach (var edge in graph[current])
+                {
+                    var expectedFactor = factors[current] * edge.Rate;
+                    if (factors.TryGetValue(edge.Metric, out var knownFactor))
+                    {
+                        var difference = Math.Abs(knownFactor - expectedFactor);
+                        var scale = Math.Max(1m, Math.Abs(knownFactor));
+                        if (difference > tolerance * scale)
+                            throw new ArgumentException(
+                                "Metric conversions contain contradictory rates. Please review the conversion relationships.");
+                        continue;
+                    }
+
+                    factors[edge.Metric] = expectedFactor;
+                    queue.Enqueue(edge.Metric);
+                }
+            }
+        }
+    }
+
+    private async Task ReplaceProductConversionsAsync(
+        Guid tenantId,
+        string productId,
+        IReadOnlyCollection<ProductUnitConversion> requestedConversions,
+        IDbTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var existingConversions = (await _productUnitConversionRepository
+            .GetByProductAsync(tenantId, productId, transaction))
+            .ToList();
+
+        // Preserve IDs for unchanged relationships and update their rates.
+        foreach (var existing in existingConversions)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var replacement = requestedConversions.FirstOrDefault(x =>
+                x.FromMetric == existing.FromMetric &&
+                x.ToMetric == existing.ToMetric);
+
+            if (replacement is null)
+            {
+                var deleted = await _productUnitConversionRepository.DeleteAsync(
+                    tenantId, productId, existing.Id, transaction);
+                if (!deleted)
+                    throw new DBConcurrencyException(
+                        "A product metric conversion could not be removed because it changed. Refresh and try again.");
+                continue;
+            }
+
+            existing.ConversionRate = replacement.ConversionRate;
+            var updated = await _productUnitConversionRepository.UpdateAsync(
+                existing, transaction);
+            if (!updated)
+                throw new DBConcurrencyException(
+                    "A product metric conversion could not be updated. Refresh and try again.");
+        }
+
+        var existingKeys = existingConversions
+            .Select(x => (x.FromMetric, x.ToMetric))
+            .ToHashSet();
+
+        foreach (var requested in requestedConversions)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (existingKeys.Contains((requested.FromMetric, requested.ToMetric)))
+                continue;
+
+            requested.TenantId = tenantId;
+            requested.ProductId = productId;
+            await _productUnitConversionRepository.CreateAsync(
+                requested, transaction);
+        }
+    }
+
+    #endregion
+
     #region Mapping And Validation
 
     private static void ApplyProductChanges(
@@ -568,6 +834,8 @@ public sealed class ProductService : IProductService
         if (!possibleMetrics.Contains(defaultMetric))
             possibleMetrics.Insert(0, defaultMetric);
 
+        // Conversion definitions are validated and persisted by the caller
+        // inside the same transaction as the product update.
         product.Name = request.Name.Trim();
         product.DefaultMetric = defaultMetric;
         product.PossibleMetrics = possibleMetrics;

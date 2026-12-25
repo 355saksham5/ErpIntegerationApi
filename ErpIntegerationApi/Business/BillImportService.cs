@@ -12,6 +12,7 @@ public sealed class BillImportService : IBillImportService
     private readonly IBillDocumentExtractor _extractor;
     private readonly IBillProductMatcher _matcher;
     private readonly IProductRepository _productRepository;
+    private readonly IProductUnitConversionRepository _unitConversionRepository;
     private readonly ICategoryRepository _categoryRepository;
     private readonly IBatchRepository _batchRepository;
     private readonly IStocksRepository _stocksRepository;
@@ -28,6 +29,7 @@ public sealed class BillImportService : IBillImportService
         IBillDocumentExtractor extractor,
         IBillProductMatcher matcher,
         IProductRepository productRepository,
+        IProductUnitConversionRepository unitConversionRepository,
         ICategoryRepository categoryRepository,
         IBatchRepository batchRepository,
         IStocksRepository stocksRepository,
@@ -40,6 +42,7 @@ public sealed class BillImportService : IBillImportService
         _extractor = extractor;
         _matcher = matcher;
         _productRepository = productRepository;
+        _unitConversionRepository = unitConversionRepository;
         _categoryRepository = categoryRepository;
         _batchRepository = batchRepository;
         _stocksRepository = stocksRepository;
@@ -272,10 +275,18 @@ public sealed class BillImportService : IBillImportService
             }
 
             var invoiceQuantity = line.Quantity;
-
+            var invoiceMetric = ParseRequiredMetric(line.Unit, line.LineNumber > 0 ? line.LineNumber : index + 1);
+            var productConversions = await _unitConversionRepository.GetByProductAsync(
+                tenantId,
+                productId);
+            var conversionRate = GetRateToDefaultMetric(
+                matchedProduct.DefaultMetric,
+                invoiceMetric,
+                productConversions);
+            var stockQuantity = checked(invoiceQuantity * conversionRate);
 
             var beforeStock = runningStockLookup[productId];
-            var afterStock = beforeStock + invoiceQuantity;
+            var afterStock = beforeStock + stockQuantity;
 
             // Every invoice batch is created as a new batch.
             // Existing batches are never guessed or overwritten.
@@ -289,6 +300,7 @@ public sealed class BillImportService : IBillImportService
 
                 BeforeStockQuantity = beforeStock,
                 InvoiceQuantity = invoiceQuantity,
+                InvoiceMetric = invoiceMetric.ToString(),
                 AfterStockQuantity = afterStock,
 
                 InvoicePurchaseDate = line.PurchaseDate,
@@ -518,9 +530,15 @@ public sealed class BillImportService : IBillImportService
                         submittedBatch.Mrp,
                         submittedBatch.CostPrice);
 
+                    var savedBatch = savedProduct.Batches.Single(
+                        b => b.ItemId == submittedBatch.ItemId);
+                    ValidateSubmittedInvoiceMetric(
+                        savedBatch.InvoiceMetric,
+                        submittedBatch.InvoiceMetric);
+
                     await CreateBatchAndStockAsync(
                         tenantId,
-                        savedProduct.ProductId,
+                        existingProduct,
                         submittedBatch,
                         dbTransaction);
                 }
@@ -566,6 +584,10 @@ public sealed class BillImportService : IBillImportService
                         throw new InvalidOperationException(
                             "The selected existing product no longer exists or is inactive.");
 
+                    ValidateSubmittedInvoiceMetric(
+                        savedNewProduct.InitialMetric,
+                        submittedProduct.InitialMetric);
+
                     ValidateBatchValues(
                         submittedProduct.InitialQuantity,
                         submittedProduct.PurchaseDate,
@@ -578,6 +600,7 @@ public sealed class BillImportService : IBillImportService
                     {
                         ItemId = submittedProduct.ItemId,
                         InvoiceQuantity = submittedProduct.InitialQuantity,
+                        InvoiceMetric = submittedProduct.InitialMetric,
                         PurchaseDate = submittedProduct.PurchaseDate,
                         ExpiryDate = submittedProduct.ExpiryDate,
                         Weight = submittedProduct.Weight,
@@ -587,7 +610,7 @@ public sealed class BillImportService : IBillImportService
 
                     await CreateBatchAndStockAsync(
                         tenantId,
-                        selectedExistingProduct.ProductId,
+                        selectedExistingProduct,
                         mappedBatch,
                         dbTransaction);
 
@@ -614,6 +637,9 @@ public sealed class BillImportService : IBillImportService
                         $"The selected category for '{submittedProduct.ProductName}' is invalid or inactive.");
 
                 ValidateNewProduct(submittedProduct);
+                ValidateSubmittedInvoiceMetric(
+                    savedNewProduct.InitialMetric,
+                    submittedProduct.InitialMetric);
 
                 var defaultMetric = ParseMetric(
                     submittedProduct.DefaultMetric);
@@ -646,6 +672,65 @@ public sealed class BillImportService : IBillImportService
                 if (productCreated <= 0)
                     throw new InvalidOperationException(
                         $"Could not create product '{product.Name}'.");
+
+                var allowedMetrics = new HashSet<MetricEnum>(possibleMetrics);
+                var configuredFromMetrics = new HashSet<MetricEnum>();
+                var submittedConversions = submittedProduct.UnitConversions ?? [];
+
+                foreach (var conversionDto in submittedConversions)
+                {
+                    if (!Enum.TryParse<MetricEnum>(
+                            conversionDto.FromMetric,
+                            true,
+                            out var fromMetric) ||
+                        !Enum.IsDefined(fromMetric))
+                    {
+                        throw new InvalidOperationException(
+                            $"Invalid source metric '{conversionDto.FromMetric}' for '{product.Name}'.");
+                    }
+
+                    if (!Enum.TryParse<MetricEnum>(
+                            conversionDto.ToMetric,
+                            true,
+                            out var toMetric) ||
+                        !Enum.IsDefined(toMetric))
+                    {
+                        throw new InvalidOperationException(
+                            $"Invalid target metric '{conversionDto.ToMetric}' for '{product.Name}'.");
+                    }
+
+                    if (fromMetric == defaultMetric ||
+                        toMetric != defaultMetric ||
+                        !allowedMetrics.Contains(fromMetric) ||
+                        conversionDto.ConversionRate <= 0 ||
+                        !configuredFromMetrics.Add(fromMetric))
+                    {
+                        throw new InvalidOperationException(
+                            $"Invalid or duplicate unit conversion for '{product.Name}'. Each additional unit must convert directly to the product's default metric.");
+                    }
+
+                    await _unitConversionRepository.CreateAsync(
+                        new ProductUnitConversion
+                        {
+                            TenantId = tenantId,
+                            ProductId = productId,
+                            FromMetric = fromMetric,
+                            ToMetric = toMetric,
+                            ConversionRate = conversionDto.ConversionRate
+                        },
+                        dbTransaction);
+                }
+
+                var missingConversions = possibleMetrics
+                    .Where(metric => metric != defaultMetric &&
+                                     !configuredFromMetrics.Contains(metric))
+                    .ToList();
+
+                if (missingConversions.Count > 0)
+                {
+                    throw new InvalidOperationException(
+                        $"A conversion to '{defaultMetric}' is required for every additional unit of '{product.Name}'. Missing: {string.Join(", ", missingConversions)}.");
+                }
 
                 var margins = new MarginData
                 {
@@ -693,12 +778,26 @@ public sealed class BillImportService : IBillImportService
                     batch,
                     dbTransaction);
 
+                var initialMetric = ParseRequiredMetric(
+                    submittedProduct.InitialMetric,
+                    savedNewProduct.InvoiceLineNumber);
+                var newProductConversions = await _unitConversionRepository.GetByProductAsync(
+                    tenantId,
+                    productId,
+                    dbTransaction);
+                var initialConversionRate = GetRateToDefaultMetric(
+                    product.DefaultMetric,
+                    initialMetric,
+                    newProductConversions);
+                var convertedInitialQuantity = checked(
+                    submittedProduct.InitialQuantity * initialConversionRate);
+
                 var stock = new Stock
                 {
                     TenantId = tenantId,
                     ProductId = productId,
                     BatchId = createdBatch.BatchId,
-                    AvailableQuantity = submittedProduct.InitialQuantity
+                    AvailableQuantity = convertedInitialQuantity
                 };
 
                 var stockCreated = await _stocksRepository.CreateAsync(
@@ -850,6 +949,10 @@ public sealed class BillImportService : IBillImportService
                 throw new InvalidOperationException(
                     "A batch reference was changed after preview generation.");
             }
+
+            ValidateSubmittedInvoiceMetric(
+                savedBatch.InvoiceMetric,
+                submittedBatch.InvoiceMetric);
         }
     }
 
@@ -997,14 +1100,35 @@ public sealed class BillImportService : IBillImportService
 
     private async Task CreateBatchAndStockAsync(
         Guid tenantId,
-        string productId,
+        Product product,
         ConfirmBatchImportDto request,
         IDbTransaction transaction)
     {
+        ValidateBatchValues(
+            request.InvoiceQuantity,
+            request.PurchaseDate,
+            request.ExpiryDate,
+            request.Weight,
+            request.Mrp,
+            request.CostPrice);
+
+        var invoiceMetric = ParseRequiredMetric(
+            request.InvoiceMetric,
+            0);
+        var conversions = await _unitConversionRepository.GetByProductAsync(
+            tenantId,
+            product.ProductId,
+            transaction);
+        var conversionRate = GetRateToDefaultMetric(
+            product.DefaultMetric,
+            invoiceMetric,
+            conversions);
+        var stockQuantity = checked(request.InvoiceQuantity * conversionRate);
+
         var batch = new Batch
         {
             TenantId = tenantId,
-            ProductId = productId,
+            ProductId = product.ProductId,
             // dbo.Batches requires these values; use the schema defaults
             // when optional invoice attributes are not supplied.
             PurchaseDate = request.PurchaseDate ?? DateTime.Now,
@@ -1027,9 +1151,9 @@ public sealed class BillImportService : IBillImportService
         var stock = new Stock
         {
             TenantId = tenantId,
-            ProductId = productId,
+            ProductId = product.ProductId,
             BatchId = createdBatch.BatchId,
-            AvailableQuantity = request.InvoiceQuantity
+            AvailableQuantity = stockQuantity
         };
 
         var stockCreated = await _stocksRepository.CreateAsync(
@@ -1041,6 +1165,86 @@ public sealed class BillImportService : IBillImportService
             throw new InvalidOperationException(
                 "Stock record could not be created for the supplier batch.");
         }
+    }
+
+    private static MetricEnum ParseRequiredMetric(string? unit, int invoiceLineNumber)
+    {
+        if (!string.IsNullOrWhiteSpace(unit) &&
+            Enum.TryParse<MetricEnum>(unit.Trim(), true, out var metric) &&
+            Enum.IsDefined(metric))
+        {
+            return metric;
+        }
+
+        throw new InvalidOperationException(
+            $"Invoice line {invoiceLineNumber}: unit '{unit}' is missing or unsupported. Set a valid invoice unit before importing; no unit conversion was assumed.");
+    }
+
+    private static void ValidateSubmittedInvoiceMetric(
+        string? savedMetric,
+        string? submittedMetric)
+    {
+        if (string.IsNullOrWhiteSpace(savedMetric) ||
+            string.IsNullOrWhiteSpace(submittedMetric) ||
+            !string.Equals(savedMetric.Trim(), submittedMetric.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "The invoice unit does not match the saved preview. Generate a fresh preview before confirming the import.");
+        }
+    }
+
+    private static decimal GetRateToDefaultMetric(
+        MetricEnum defaultMetric,
+        MetricEnum fromMetric,
+        IEnumerable<ProductUnitConversion> conversions)
+    {
+        if (fromMetric == defaultMetric)
+            return 1m;
+
+        var edges = new Dictionary<MetricEnum, List<(MetricEnum Target, decimal Rate)>>();
+        foreach (var conversion in conversions)
+        {
+            if (conversion.ConversionRate <= 0)
+                continue;
+
+            if (!edges.TryGetValue(conversion.FromMetric, out var forward))
+                edges[conversion.FromMetric] = forward = [];
+            forward.Add((conversion.ToMetric, conversion.ConversionRate));
+
+            if (!edges.TryGetValue(conversion.ToMetric, out var reverse))
+                edges[conversion.ToMetric] = reverse = [];
+            reverse.Add((conversion.FromMetric, 1m / conversion.ConversionRate));
+        }
+
+        var queue = new Queue<(MetricEnum Metric, decimal Rate)>();
+        var visited = new HashSet<MetricEnum> { fromMetric };
+        queue.Enqueue((fromMetric, 1m));
+
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (!edges.TryGetValue(current.Metric, out var nextEdges))
+                continue;
+
+            foreach (var edge in nextEdges)
+            {
+                if (!visited.Add(edge.Target))
+                    continue;
+
+                var rate = checked(current.Rate * edge.Rate);
+                if (edge.Target == defaultMetric)
+                {
+                    if (rate <= 0)
+                        break;
+                    return rate;
+                }
+
+                queue.Enqueue((edge.Target, rate));
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"No valid unit conversion exists from '{fromMetric}' to the product default unit '{defaultMetric}'. Configure the product's unit conversion before confirming this supplier import.");
     }
 
     #endregion
@@ -1120,7 +1324,9 @@ public sealed class BillImportService : IBillImportService
         IReadOnlyDictionary<string, Product> candidateLookup,
         IReadOnlyCollection<Category> tenantCategories)
     {
-        var metric = ParseMetric(line.Unit);
+        var metric = ParseRequiredMetric(
+            line.Unit,
+            line.LineNumber > 0 ? line.LineNumber : index + 1);
 
         var newProduct = new BillImportNewProductDto
         {
@@ -1135,7 +1341,8 @@ public sealed class BillImportService : IBillImportService
             PossibleMetrics = [metric.ToString()],
             ReorderQuantity = 0,
             InitialQuantity = line.Quantity,
-            PurchaseDate = line.PurchaseDate ?? DateTime.MinValue,
+            InitialMetric = metric.ToString(),
+            PurchaseDate = line.PurchaseDate,
             ExpiryDate = line.ExpiryDate,
             Weight = line.Weight,
             WeightUnit = line.WeightUnit,
