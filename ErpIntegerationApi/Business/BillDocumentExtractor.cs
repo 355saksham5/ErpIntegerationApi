@@ -1,5 +1,6 @@
 ﻿using System.Text.Json;
 using ErpIntegerationApi.Models.Dtos;
+using ErpIntegerationApi.Models.Internal;
 
 namespace ErpIntegerationApi.Business;
 
@@ -56,7 +57,38 @@ public sealed class BillDocumentExtractor : IBillDocumentExtractor
             document,
             cancellationToken);
 
-        const string systemPrompt = """
+        var metricMappingExamples = """
+                                    Examples of invoice unit normalization:
+
+                                    - Piece, Pieces, PC, PCS, Pcs, Nos, No. -> pcs
+                                    - Kilogram, Kilograms, KG, KGS -> kg
+                                    - Gram, Grams, GM, GMS -> g
+                                    - Dozen, Dozens, DOZ -> dozen
+                                    - Box, Boxes -> box
+                                    - Bag, Bags -> bag
+                                    - Jar, Jars -> jar
+                                    - Case, Cases, Carton, Cartons -> cas
+
+                                    These are normalization examples, not a hardcoded list
+                                    of supported metrics.
+                                    Always return the exact matching value from the
+                                    supported MetricEnum values.
+                                    Never invent an enum value or silently default to pcs.
+                                    If no valid mapping exists, return the original unit
+                                    for manual review.
+                                    """;
+
+        var supportedMetricValues = string.Join(", ", Enum.GetNames<MetricEnum>());
+
+        var supportedMetrics = string.Join(", ", supportedMetricValues);
+
+        var metricInstructions = $"""
+                                  Supported MetricEnum values: {supportedMetrics}
+
+                                  {metricMappingExamples}
+                                  """;
+
+        var systemPrompt = $$"""
             You are an invoice understanding and inventory data extraction
             assistant for a multi-tenant inventory management system.
 
@@ -128,12 +160,26 @@ public sealed class BillDocumentExtractor : IBillDocumentExtractor
                - Never invent a quantity.
 
             4. Unit
-               - Extract the unit associated with the invoice quantity,
-                 such as pcs, pieces, kg, gm, litre, ml, box, packet, or case.
-               - Preserve the invoice's unit wording where possible.
-               - Use shared table context when a column heading establishes
-                 the unit for multiple rows.
-               - Return null if the unit cannot be determined.
+               - Extract the exact unit associated with the invoice quantity,
+                 not the product weight unit or pack-size unit.
+               - The currently supported inventory metric enum values are:
+                 {{metricInstructions}}
+               - This list is generated directly from the backend MetricEnum.
+                 Treat it as the authoritative and complete list of supported
+                 canonical values. Do not use a hardcoded or assumed list.
+               - Return the matching canonical enum value exactly as listed
+                 above when the invoice unit is an exact match or a clear
+                 spelling/abbreviation variation of that metric.
+               - Use the complete document context, including row text,
+                 column headings, shared table conventions, and notes, to
+                 identify the invoice quantity unit.
+               - Do not map an unsupported or ambiguous unit to a different
+                 supported metric merely to force a match. If no supported
+                 metric can be identified confidently, preserve the invoice
+                 unit wording so the backend can flag it for admin correction.
+               - Do not use WeightUnit or PackUnit as the invoice quantity
+                 unit.
+               - Return null only when the invoice unit cannot be determined.
 
             5. CategoryName
                - Extract a category or product group suggested by the

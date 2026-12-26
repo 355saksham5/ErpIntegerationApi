@@ -1176,8 +1176,12 @@ public sealed class BillImportService : IBillImportService
             return metric;
         }
 
+        var supportedMetrics = string.Join(", ", Enum.GetNames<MetricEnum>());
+
         throw new InvalidOperationException(
-            $"Invoice line {invoiceLineNumber}: unit '{unit}' is missing or unsupported. Set a valid invoice unit before importing; no unit conversion was assumed.");
+            $"Invoice line {invoiceLineNumber}: unit '{unit}' is missing or unsupported. " +
+            $"Select one of the supported inventory metrics: {supportedMetrics}. " +
+            "No unit conversion was assumed.");
     }
 
     private static void ValidateSubmittedInvoiceMetric(
@@ -1450,7 +1454,12 @@ public sealed class BillImportService : IBillImportService
             return metric;
         }
 
-        return MetricEnum.pcs;
+        var supportedMetrics = string.Join(", ", Enum.GetNames<MetricEnum>());
+
+        throw new ArgumentException(
+            $"Product metric '{unit}' is missing or unsupported. " +
+            $"Supported metrics: {supportedMetrics}.",
+            nameof(unit));
     }
 
     private static List<MetricEnum> ParseMetrics(
