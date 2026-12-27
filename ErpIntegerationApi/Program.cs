@@ -220,16 +220,14 @@ var app = builder.Build();
 // MIDDLEWARE
 // ---------------------------------------------------------
 
-if (app.Environment.IsDevelopment())
-{
-    var connectionString =
+var connectionString =
         app.Configuration.GetConnectionString("DefaultConnection");
 
-    DatabaseMigrator.Migrate(connectionString);
+DatabaseMigrator.Migrate(connectionString);
 
-    app.MapOpenApi();
+app.MapOpenApi();
 
-    app.UseSwaggerUI(options =>
+app.UseSwaggerUI(options =>
     {
         options.SwaggerEndpoint(
             "/openapi/v1.json",
@@ -238,9 +236,8 @@ if (app.Environment.IsDevelopment())
         options.DocumentTitle = "ErpIntegeration Api";
     });
 
-    app.MapGet("/", () => Results.Redirect("/swagger"))
+app.MapGet("/", () => Results.Redirect("/swagger"))
         .ExcludeFromDescription();
-}
 
 app.UseHttpsRedirection();
 
