@@ -31,8 +31,8 @@ builder.Services.AddCors(options =>
     {
         policy
             .WithOrigins(
-                "http://localhost:4200",
-                "https://localhost:4200"
+                "https://products-ui.proudglacier-c1af30a7.eastasia.azurecontainerapps.io",
+                "http://products-ui.proudglacier-c1af30a7.eastasia.azurecontainerapps.io"
             )
             .AllowAnyHeader()
             .AllowAnyMethod()
