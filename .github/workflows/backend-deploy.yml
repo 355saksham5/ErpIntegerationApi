@@ -16,7 +16,7 @@ permissions:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: erp-integeration-api
-  AZURE_RESOURCE_GROUP: rg_erp_prod
+  AZURE_RESOURCE_GROUP: rg_erp_sys_prod
   AZURE_CONTAINER_APP: erp-api
 
 jobs:
