@@ -26,5 +26,11 @@ RUN dotnet publish "./ErpIntegerationApi.csproj" -c $BUILD_CONFIGURATION -o /app
 # This stage is used in production or when running from VS in regular mode (Default when not using the Debug configuration)
 FROM base AS final
 WORKDIR /app
-COPY --from=publish /app/publish .
+
+USER root
+RUN mkdir -p /app/wwwroot/uploads/categories \
+    && chown -R $APP_UID:$APP_UID /app/wwwroot
+COPY --from=publish --chown=$APP_UID:$APP_UID /app/publish .
+USER $APP_UID
+
 ENTRYPOINT ["dotnet", "ErpIntegerationApi.dll"]
