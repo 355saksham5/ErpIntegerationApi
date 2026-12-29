@@ -81,6 +81,12 @@ public sealed class OtpService : IOtpService
                 "Invalid or inactive tenant.");
         }
 
+        if (string.IsNullOrWhiteSpace(tenant.Name))
+        {
+            throw new InvalidOperationException(
+                "Tenant name is not configured.");
+        }
+
         var now = DateTime.UtcNow;
 
         // Check resend cooldown for this tenant and mobile number.
@@ -145,6 +151,7 @@ public sealed class OtpService : IOtpService
         {
             await _deliveryProvider.SendOtpAsync(
                 mobileNumber,
+                tenant.Name,
                 otp,
                 cancellationToken);
 

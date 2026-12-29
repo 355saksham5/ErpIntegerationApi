@@ -5,6 +5,7 @@ using ErpIntegerationApi.Infrastructure.Authentication;
 using ErpIntegerationApi.Infrastructure.Database;
 using ErpIntegerationApi.Infrastructure.Storage;
 using ErpIntegerationApi.MapperProfiles;
+using ErpIntegerationApi.Models.Configuration;
 using ErpIntegerationApi.Models.Dtos;
 using ErpIntegerationApi.Models.Internal;
 using ErpIntegerationApi.Repository;
@@ -15,7 +16,7 @@ using Microsoft.OpenApi;
 var builder = WebApplication.CreateBuilder(args);
 
 // ---------------------------------------------------------
-// Register Dapper type handlers
+// REGISTER DAPPER TYPE HANDLERS
 // ---------------------------------------------------------
 
 Dapper.SqlMapper.AddTypeHandler(
@@ -45,6 +46,32 @@ builder.Services.AddCors(options =>
 // ---------------------------------------------------------
 
 builder.Services.AddHttpContextAccessor();
+
+// ---------------------------------------------------------
+// WHATSAPP CONFIGURATION
+// ---------------------------------------------------------
+
+builder.Services
+    .AddOptions<WhatsappOptions>()
+    .Bind(builder.Configuration.GetSection(WhatsappOptions.SectionName))
+    .Validate(
+        options =>
+        {
+            try
+            {
+                options.Validate();
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+        },
+        "WhatsApp configuration is incomplete. Check your WhatsApp settings.")
+    .ValidateOnStart();
+
+// Register HttpClient factory for WhatsApp Cloud API.
+builder.Services.AddHttpClient();
 
 // ---------------------------------------------------------
 // GEMINI AI CONFIGURATION
@@ -221,23 +248,23 @@ var app = builder.Build();
 // ---------------------------------------------------------
 
 var connectionString =
-        app.Configuration.GetConnectionString("DefaultConnection");
+    app.Configuration.GetConnectionString("DefaultConnection");
 
 DatabaseMigrator.Migrate(connectionString);
 
 app.MapOpenApi();
 
 app.UseSwaggerUI(options =>
-    {
-        options.SwaggerEndpoint(
-            "/openapi/v1.json",
-            "ErpIntegeration Api V1");
+{
+    options.SwaggerEndpoint(
+        "/openapi/v1.json",
+        "ErpIntegeration Api V1");
 
-        options.DocumentTitle = "ErpIntegeration Api";
-    });
+    options.DocumentTitle = "ErpIntegeration Api";
+});
 
 app.MapGet("/", () => Results.Redirect("/swagger"))
-        .ExcludeFromDescription();
+    .ExcludeFromDescription();
 
 app.UseHttpsRedirection();
 
