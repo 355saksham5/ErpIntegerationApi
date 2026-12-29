@@ -6,6 +6,7 @@ public interface IOtpDeliveryProvider
 
     Task SendOtpAsync(
         string mobileNumber,
+        string tenantName,
         string otp,
         CancellationToken cancellationToken = default);
 }
