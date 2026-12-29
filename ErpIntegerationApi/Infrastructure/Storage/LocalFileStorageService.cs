@@ -57,6 +57,13 @@ public sealed class LocalFileStorageService : IFileStorageService
 
         Directory.CreateDirectory(tenantFolder);
 
+        _logger.LogInformation(
+            "Category storage diagnostic. WebRootPath: {WebRootPath}, ContentRootPath: {ContentRootPath}, TenantFolder: {TenantFolder}, Exists: {Exists}",
+            _environment.WebRootPath,
+            _environment.ContentRootPath,
+            tenantFolder,
+            Directory.Exists(tenantFolder));
+
         // Generate a unique filename.
         var fileName = $"{Guid.NewGuid():N}{extension}";
 
@@ -86,6 +93,11 @@ public sealed class LocalFileStorageService : IFileStorageService
             _logger.LogInformation(
                 "Category image uploaded successfully. TenantId: {TenantId}",
                 tenantId);
+
+            _logger.LogInformation(
+                "Category image saved. PhysicalPath: {PhysicalPath}, Exists: {Exists}, FileSize: {FileSize}", physicalPath,
+                File.Exists(physicalPath),
+                new FileInfo(physicalPath).Length);
 
             return relativePath;
         }
