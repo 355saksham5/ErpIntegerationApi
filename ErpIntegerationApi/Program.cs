@@ -176,7 +176,7 @@ builder.Services.AddScoped<ITransaction, Transaction>();
 // ---------------------------------------------------------
 
 builder.Services.AddScoped<ITenantContext, TenantContext>();
-builder.Services.AddScoped<IFileStorageService, LocalFileStorageService>();
+builder.Services.AddScoped<IFileStorageService, AzureBlobFileStorageService>();
 
 builder.Services.AddScoped<ITenantService, TenantService>();
 builder.Services.AddScoped<ITenantUserService, TenantUserService>();
