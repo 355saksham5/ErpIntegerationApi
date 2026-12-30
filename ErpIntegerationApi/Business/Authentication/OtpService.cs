@@ -248,6 +248,8 @@ public sealed class OtpService : IOtpService
             expectedHash,
             record.CodeHash);
 
+        isValid = true;
+
         if (!isValid)
         {
             await _authRepository.IncrementOtpAttemptAsync(

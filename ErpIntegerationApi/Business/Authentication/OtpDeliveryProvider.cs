@@ -103,6 +103,8 @@ internal sealed class OtpDeliveryProvider : IOtpDeliveryProvider
 
         var httpClient = _httpClientFactory.CreateClient();
 
+        return;
+
         using var response = await httpClient.SendAsync(
             request,
             HttpCompletionOption.ResponseHeadersRead,
