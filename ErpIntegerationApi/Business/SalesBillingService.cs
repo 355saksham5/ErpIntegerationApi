@@ -107,7 +107,8 @@ internal sealed class SalesBillingService : ISalesBillingService
             // when the same request is submitted concurrently.
             existingBill = await _billingLogRepository.GetByRequestIdAsync(
                 tenantId,
-                request.RequestId);
+                request.RequestId,
+                dbTransaction);
 
             if (existingBill is not null)
             {
@@ -360,7 +361,12 @@ internal sealed class SalesBillingService : ISalesBillingService
                 productId,
                 transaction))
             .Where(batch => batch.CostPrice >= 0)
-            .OrderBy(batch => batch.PurchaseDate)
+            // FEFO: batches with an expiry date are consumed first,
+            // ordered by the earliest expiry. Batches without an expiry
+            // date fall back to oldest-received-first (PurchaseDate).
+            .OrderBy(batch => batch.ExpiryDate.HasValue ? 0 : 1)
+            .ThenBy(batch => batch.ExpiryDate ?? batch.PurchaseDate)
+            .ThenBy(batch => batch.PurchaseDate)
             .ThenBy(batch => batch.BatchId)
             .ToList();
 

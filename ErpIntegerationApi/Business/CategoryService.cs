@@ -113,7 +113,8 @@ public class CategoryService : ICategoryService
 
         var existingCategory = await _categoryRepository.GetByNameAsync(
             category.TenantId,
-            originalCategoryName);
+            originalCategoryName,
+            transaction);
 
         if (existingCategory is null)
         {
@@ -172,7 +173,8 @@ public class CategoryService : ICategoryService
 
         var existingCategory = await _categoryRepository.GetByNameAsync(
             tenantId,
-            categoryName);
+            categoryName,
+            transaction);
 
         if (existingCategory is null)
         {

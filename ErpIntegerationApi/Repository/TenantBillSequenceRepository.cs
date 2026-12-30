@@ -1,20 +1,14 @@
-﻿
-using Dapper;
-using ErpIntegerationApi.Infrastructure.Database;
+﻿using Dapper;
 using ErpIntegerationApi.Infrastructure.Database.SqlQueries;
 using System.Data;
+using System.Data.Common;
 
 namespace ErpIntegerationApi.Repository;
 
 internal sealed class TenantBillSequenceRepository : ITenantBillSequenceRepository
 {
-    private readonly IDbConnectionManager _connectionManager;
-
-    public TenantBillSequenceRepository(
-        IDbConnectionManager connectionManager)
+    public TenantBillSequenceRepository()
     {
-        _connectionManager = connectionManager
-            ?? throw new ArgumentNullException(nameof(connectionManager));
     }
 
     public async Task<long> AllocateNextAsync(
@@ -30,12 +24,16 @@ internal sealed class TenantBillSequenceRepository : ITenantBillSequenceReposito
                 nameof(tenantId));
         }
 
-        var connection = await _connectionManager.GetConnectionAsync();
-
-        if (!ReferenceEquals(transaction.Connection, connection))
+        if (transaction.Connection is not DbConnection connection)
         {
             throw new InvalidOperationException(
-                "The supplied transaction does not belong to the current database connection.");
+                "The supplied transaction is not associated with an active database connection.");
+        }
+
+        if (connection.State != ConnectionState.Open)
+        {
+            throw new InvalidOperationException(
+                "The connection associated with the supplied transaction is not open.");
         }
 
         return await connection.ExecuteScalarAsync<long>(

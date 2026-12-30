@@ -3,10 +3,11 @@ using ErpIntegerationApi.Infrastructure.Database;
 using ErpIntegerationApi.Infrastructure.Database.SqlQueries;
 using ErpIntegerationApi.Models.External;
 using System.Data;
+using System.Data.Common;
 
 namespace ErpIntegerationApi.Repository;
 
-internal class StocksRepository : IStocksRepository
+internal sealed class StocksRepository : IStocksRepository
 {
     private readonly IDbConnectionManager _connectionManager;
 
@@ -21,7 +22,9 @@ internal class StocksRepository : IStocksRepository
         string productId,
         IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        ArgumentException.ThrowIfNullOrWhiteSpace(productId);
+
+        var connection = await GetConnectionAsync(transaction);
 
         return await connection.QueryAsync<Stock>(
             StockQueries.GetByProduct,
@@ -39,7 +42,9 @@ internal class StocksRepository : IStocksRepository
         Guid batchId,
         IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        ArgumentException.ThrowIfNullOrWhiteSpace(productId);
+
+        var connection = await GetConnectionAsync(transaction);
 
         return await connection.QuerySingleOrDefaultAsync<Stock>(
             StockQueries.GetByBatch,
@@ -56,7 +61,9 @@ internal class StocksRepository : IStocksRepository
         Stock stock,
         IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        ArgumentNullException.ThrowIfNull(stock);
+
+        var connection = await GetConnectionAsync(transaction);
 
         return await connection.ExecuteAsync(
             StockQueries.Create,
@@ -71,8 +78,9 @@ internal class StocksRepository : IStocksRepository
         IDbTransaction transaction)
     {
         ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentException.ThrowIfNullOrWhiteSpace(productId);
 
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await GetConnectionAsync(transaction);
 
         return await connection.QuerySingleOrDefaultAsync<Stock>(
             StockQueries.GetForUpdate,
@@ -89,9 +97,10 @@ internal class StocksRepository : IStocksRepository
         Stock stock,
         IDbTransaction transaction)
     {
+        ArgumentNullException.ThrowIfNull(stock);
         ArgumentNullException.ThrowIfNull(transaction);
 
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await GetConnectionAsync(transaction);
 
         var affectedRows = await connection.ExecuteAsync(
             StockQueries.UpdateQuantity,
@@ -110,13 +119,17 @@ internal class StocksRepository : IStocksRepository
         IDbTransaction transaction)
     {
         ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentException.ThrowIfNullOrWhiteSpace(productId);
+        ArgumentNullException.ThrowIfNull(rowVersion);
 
         if (quantity <= 0)
+        {
             throw new ArgumentOutOfRangeException(
                 nameof(quantity),
                 "Quantity must be greater than zero.");
+        }
 
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await GetConnectionAsync(transaction);
 
         var affectedRows = await connection.ExecuteAsync(
             StockQueries.DeductQuantity,
@@ -142,13 +155,17 @@ internal class StocksRepository : IStocksRepository
         IDbTransaction transaction)
     {
         ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentException.ThrowIfNullOrWhiteSpace(productId);
+        ArgumentNullException.ThrowIfNull(rowVersion);
 
         if (quantity <= 0)
+        {
             throw new ArgumentOutOfRangeException(
                 nameof(quantity),
                 "Quantity must be greater than zero.");
+        }
 
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await GetConnectionAsync(transaction);
 
         var affectedRows = await connection.ExecuteAsync(
             StockQueries.AddQuantity,
@@ -172,8 +189,9 @@ internal class StocksRepository : IStocksRepository
         IDbTransaction transaction)
     {
         ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentException.ThrowIfNullOrWhiteSpace(productId);
 
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await GetConnectionAsync(transaction);
 
         return await connection.ExecuteAsync(
             StockQueries.DeleteIfZero,
@@ -184,5 +202,33 @@ internal class StocksRepository : IStocksRepository
                 BatchId = batchId
             },
             transaction: transaction);
+    }
+
+    /// <summary>
+    /// Reuses the connection that owns the supplied transaction.
+    /// The repository borrows transaction-owned resources and never
+    /// opens, closes or disposes them.
+    /// </summary>
+    private async Task<DbConnection> GetConnectionAsync(
+        IDbTransaction? transaction)
+    {
+        if (transaction is null)
+        {
+            return await _connectionManager.GetConnectionAsync();
+        }
+
+        if (transaction.Connection is not DbConnection connection)
+        {
+            throw new InvalidOperationException(
+                "The supplied transaction is not associated with an active database connection.");
+        }
+
+        if (connection.State != ConnectionState.Open)
+        {
+            throw new InvalidOperationException(
+                "The connection associated with the supplied transaction is not open.");
+        }
+
+        return connection;
     }
 }
