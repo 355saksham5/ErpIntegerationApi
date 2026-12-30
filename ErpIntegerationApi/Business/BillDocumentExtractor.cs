@@ -65,9 +65,9 @@ public sealed class BillDocumentExtractor : IBillDocumentExtractor
                                     - Gram, Grams, GM, GMS -> g
                                     - Dozen, Dozens, DOZ -> dozen
                                     - Box, Boxes -> box
-                                    - Bag, Bags -> bag
+                                    - Bag, Bags, katta -> bag
                                     - Jar, Jars -> jar
-                                    - Case, Cases, Carton, Cartons -> cas
+                                    - Case, Cases, Carton, Cartons, petti -> petti
 
                                     These are normalization examples, not a hardcoded list
                                     of supported metrics.
