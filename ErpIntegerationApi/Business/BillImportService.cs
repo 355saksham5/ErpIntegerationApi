@@ -626,7 +626,9 @@ public sealed class BillImportService : IBillImportService
                         "Product resolution must be either NewProduct or ExistingProduct.");
                 }
 
-                var category = (await _categoryRepository.GetAllAsync(tenantId))
+                var category = (await _categoryRepository.GetAllAsync(
+                        tenantId,
+                        dbTransaction))
                     .FirstOrDefault(c =>
                         c.CategoryId == submittedProduct.CategoryId &&
                         c.TenantId == tenantId &&

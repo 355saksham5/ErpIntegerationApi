@@ -3,10 +3,11 @@ using ErpIntegerationApi.Infrastructure.Database;
 using ErpIntegerationApi.Infrastructure.Database.SqlQueries;
 using ErpIntegerationApi.Models.External;
 using System.Data;
+using System.Data.Common;
 
 namespace ErpIntegerationApi.Repository;
 
-internal class MarginDataRepository : IMarginDataRepository
+internal sealed class MarginDataRepository : IMarginDataRepository
 {
     private readonly IDbConnectionManager _connectionManager;
 
@@ -21,7 +22,9 @@ internal class MarginDataRepository : IMarginDataRepository
         string productId,
         IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        ArgumentException.ThrowIfNullOrWhiteSpace(productId);
+
+        var connection = await GetConnectionAsync(transaction);
 
         return await connection.QuerySingleOrDefaultAsync<MarginData>(
             MarginQueries.GetByProduct,
@@ -46,7 +49,9 @@ internal class MarginDataRepository : IMarginDataRepository
         MarginData margin,
         IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        ArgumentNullException.ThrowIfNull(margin);
+
+        var connection = await GetConnectionAsync(transaction);
 
         var generatedValues = await connection.QuerySingleAsync<MarginData>(
             MarginQueries.Create,
@@ -63,7 +68,9 @@ internal class MarginDataRepository : IMarginDataRepository
         MarginData margin,
         IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        ArgumentNullException.ThrowIfNull(margin);
+
+        var connection = await GetConnectionAsync(transaction);
 
         return await connection.QuerySingleOrDefaultAsync<byte[]>(
             MarginQueries.Update,
@@ -78,7 +85,10 @@ internal class MarginDataRepository : IMarginDataRepository
         byte[] rowVersion,
         IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        ArgumentException.ThrowIfNullOrWhiteSpace(productId);
+        ArgumentNullException.ThrowIfNull(rowVersion);
+
+        var connection = await GetConnectionAsync(transaction);
 
         var affectedRows = await connection.ExecuteAsync(
             MarginQueries.Delete,
@@ -92,5 +102,34 @@ internal class MarginDataRepository : IMarginDataRepository
             transaction: transaction);
 
         return affectedRows > 0;
+    }
+
+    /// <summary>
+    /// Uses the connection that owns the supplied transaction.
+    /// The repository borrows transaction-owned resources and never
+    /// opens, closes or disposes them. Without a transaction, the
+    /// scoped connection manager supplies the connection.
+    /// </summary>
+    private async Task<DbConnection> GetConnectionAsync(
+        IDbTransaction? transaction)
+    {
+        if (transaction is null)
+        {
+            return await _connectionManager.GetConnectionAsync();
+        }
+
+        if (transaction.Connection is not DbConnection connection)
+        {
+            throw new InvalidOperationException(
+                "The supplied transaction is not associated with an active database connection.");
+        }
+
+        if (connection.State != ConnectionState.Open)
+        {
+            throw new InvalidOperationException(
+                "The connection associated with the supplied transaction is not open.");
+        }
+
+        return connection;
     }
 }

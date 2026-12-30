@@ -3,10 +3,11 @@ using ErpIntegerationApi.Infrastructure.Database;
 using ErpIntegerationApi.Infrastructure.Database.SqlQueries;
 using ErpIntegerationApi.Models.External;
 using System.Data;
+using System.Data.Common;
 
 namespace ErpIntegerationApi.Repository;
 
-internal class BillingLogRepository : IBillingLogRepository
+internal sealed class BillingLogRepository : IBillingLogRepository
 {
     private const string UpdateBillDataSql = @"
         UPDATE dbo.BillingLogs
@@ -18,23 +19,28 @@ internal class BillingLogRepository : IBillingLogRepository
 
     public BillingLogRepository(IDbConnectionManager connectionManager)
     {
-        _connectionManager = connectionManager;
+        _connectionManager = connectionManager
+            ?? throw new ArgumentNullException(nameof(connectionManager));
     }
 
-    public async Task<IEnumerable<BillingLogs>> GetAllAsync(Guid tenantId)
+    public async Task<IEnumerable<BillingLogs>> GetAllAsync(
+        Guid tenantId,
+        IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await GetConnectionAsync(transaction);
 
         return await connection.QueryAsync<BillingLogs>(
             BillingLogQueries.GetAll,
-            new { TenantId = tenantId });
+            new { TenantId = tenantId },
+            transaction: transaction);
     }
 
     public async Task<IEnumerable<BillingLogs>> GetByBillIdAsync(
         Guid tenantId,
-        string billId)
+        string billId,
+        IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await GetConnectionAsync(transaction);
 
         return await connection.QueryAsync<BillingLogs>(
             BillingLogQueries.GetByBillId,
@@ -42,14 +48,16 @@ internal class BillingLogRepository : IBillingLogRepository
             {
                 TenantId = tenantId,
                 BillId = billId
-            });
+            },
+            transaction: transaction);
     }
 
     public async Task<BillingLogs?> GetByIdAsync(
         Guid tenantId,
-        Guid billingLogId)
+        Guid billingLogId,
+        IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await GetConnectionAsync(transaction);
 
         return await connection.QuerySingleOrDefaultAsync<BillingLogs>(
             BillingLogQueries.GetById,
@@ -57,14 +65,16 @@ internal class BillingLogRepository : IBillingLogRepository
             {
                 TenantId = tenantId,
                 BillingLogId = billingLogId
-            });
+            },
+            transaction: transaction);
     }
 
     public async Task<IEnumerable<BillingLogs>> GetByTenantUserAsync(
         Guid tenantId,
-        Guid tenantUserId)
+        Guid tenantUserId,
+        IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await GetConnectionAsync(transaction);
 
         return await connection.QueryAsync<BillingLogs>(
             BillingLogQueries.GetByTenantUser,
@@ -72,14 +82,16 @@ internal class BillingLogRepository : IBillingLogRepository
             {
                 TenantId = tenantId,
                 TenantUserId = tenantUserId
-            });
+            },
+            transaction: transaction);
     }
 
     public async Task<BillingLogs?> GetByRequestIdAsync(
         Guid tenantId,
-        Guid requestId)
+        Guid requestId,
+        IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await GetConnectionAsync(transaction);
 
         return await connection.QuerySingleOrDefaultAsync<BillingLogs>(
             BillingLogQueries.GetByRequestId,
@@ -87,20 +99,22 @@ internal class BillingLogRepository : IBillingLogRepository
             {
                 TenantId = tenantId,
                 RequestId = requestId
-            });
+            },
+            transaction: transaction);
     }
 
     public async Task<BillingLogs> CreateAsync(
         BillingLogs billingLog,
         IDbTransaction? transaction = null)
     {
-        var connection = transaction?.Connection
-            ?? await _connectionManager.GetConnectionAsync();
+        ArgumentNullException.ThrowIfNull(billingLog);
+
+        var connection = await GetConnectionAsync(transaction);
 
         var generatedValues = await connection.QuerySingleAsync<BillingLogs>(
             BillingLogQueries.Create,
             billingLog,
-            transaction);
+            transaction: transaction);
 
         billingLog.BillingLogId = generatedValues.BillingLogId;
         billingLog.CreatedAt = generatedValues.CreatedAt;
@@ -115,16 +129,21 @@ internal class BillingLogRepository : IBillingLogRepository
         IDbTransaction? transaction = null)
     {
         if (tenantId == Guid.Empty)
+        {
             throw new ArgumentException("Tenant ID is required.", nameof(tenantId));
+        }
 
         if (billingLogId == Guid.Empty)
+        {
             throw new ArgumentException("Billing log ID is required.", nameof(billingLogId));
+        }
 
         if (string.IsNullOrWhiteSpace(billData))
+        {
             throw new ArgumentException("Bill data is required.", nameof(billData));
+        }
 
-        var connection = transaction?.Connection
-            ?? await _connectionManager.GetConnectionAsync();
+        var connection = await GetConnectionAsync(transaction);
 
         var affectedRows = await connection.ExecuteAsync(
             UpdateBillDataSql,
@@ -134,8 +153,31 @@ internal class BillingLogRepository : IBillingLogRepository
                 BillingLogId = billingLogId,
                 BillData = billData
             },
-            transaction);
+            transaction: transaction);
 
         return affectedRows == 1;
+    }
+
+    private async Task<DbConnection> GetConnectionAsync(
+        IDbTransaction? transaction)
+    {
+        if (transaction is null)
+        {
+            return await _connectionManager.GetConnectionAsync();
+        }
+
+        if (transaction.Connection is not DbConnection connection)
+        {
+            throw new InvalidOperationException(
+                "The supplied transaction is not associated with an active database connection.");
+        }
+
+        if (connection.State != ConnectionState.Open)
+        {
+            throw new InvalidOperationException(
+                "The connection associated with the supplied transaction is not open.");
+        }
+
+        return connection;
     }
 }

@@ -1,5 +1,4 @@
-﻿
-using Dapper;
+﻿using Dapper;
 using ErpIntegerationApi.Infrastructure.Database;
 using ErpIntegerationApi.Infrastructure.Database.SqlQueries;
 using ErpIntegerationApi.Models.Internal;
@@ -21,7 +20,7 @@ internal sealed class AuthRepository : IAuthRepository
         OtpRequestRecord otp,
         CancellationToken cancellationToken = default)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await _connectionManager.GetConnectionAsync(cancellationToken);
 
         var command = new CommandDefinition(
             AuthQueries.CreateOtp,
@@ -36,7 +35,7 @@ internal sealed class AuthRepository : IAuthRepository
         string mobNo,
         CancellationToken cancellationToken = default)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await _connectionManager.GetConnectionAsync(cancellationToken);
 
         var command = new CommandDefinition(
             AuthQueries.GetLatestOtp,
@@ -57,7 +56,7 @@ internal sealed class AuthRepository : IAuthRepository
         DateTime sinceUtc,
         CancellationToken cancellationToken = default)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await _connectionManager.GetConnectionAsync(cancellationToken);
 
         var command = new CommandDefinition(
             AuthQueries.CountRecentOtpRequests,
@@ -76,7 +75,7 @@ internal sealed class AuthRepository : IAuthRepository
         Guid otpId,
         CancellationToken cancellationToken = default)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await _connectionManager.GetConnectionAsync(cancellationToken);
 
         var command = new CommandDefinition(
             AuthQueries.MarkOtpSent,
@@ -90,7 +89,7 @@ internal sealed class AuthRepository : IAuthRepository
         Guid otpId,
         CancellationToken cancellationToken = default)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await _connectionManager.GetConnectionAsync(cancellationToken);
 
         var command = new CommandDefinition(
             AuthQueries.MarkOtpFailed,
@@ -104,7 +103,7 @@ internal sealed class AuthRepository : IAuthRepository
         Guid otpId,
         CancellationToken cancellationToken = default)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await _connectionManager.GetConnectionAsync(cancellationToken);
 
         var command = new CommandDefinition(
             AuthQueries.IncrementOtpAttempt,
@@ -118,7 +117,7 @@ internal sealed class AuthRepository : IAuthRepository
         Guid otpId,
         CancellationToken cancellationToken = default)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await _connectionManager.GetConnectionAsync(cancellationToken);
 
         var command = new CommandDefinition(
             AuthQueries.ConsumeOtp,
@@ -133,7 +132,7 @@ internal sealed class AuthRepository : IAuthRepository
         string mobNo,
         CancellationToken cancellationToken = default)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await _connectionManager.GetConnectionAsync(cancellationToken);
 
         var command = new CommandDefinition(
             AuthQueries.GetLastOtpCreatedAt,
@@ -153,7 +152,7 @@ internal sealed class AuthRepository : IAuthRepository
         UserDeviceSession session,
         CancellationToken cancellationToken = default)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await _connectionManager.GetConnectionAsync(cancellationToken);
 
         var command = new CommandDefinition(
             AuthQueries.CreateDeviceSession,
@@ -167,7 +166,7 @@ internal sealed class AuthRepository : IAuthRepository
         byte[] refreshTokenHash,
         CancellationToken cancellationToken = default)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await _connectionManager.GetConnectionAsync(cancellationToken);
 
         var command = new CommandDefinition(
             AuthQueries.GetDeviceByRefreshTokenHash,
@@ -185,7 +184,7 @@ internal sealed class AuthRepository : IAuthRepository
         DateTime newIdleExpiresAtUtc,
         CancellationToken cancellationToken = default)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await _connectionManager.GetConnectionAsync(cancellationToken);
 
         var command = new CommandDefinition(
             AuthQueries.RotateRefreshToken,
@@ -207,7 +206,7 @@ internal sealed class AuthRepository : IAuthRepository
         string deviceId,
         CancellationToken cancellationToken = default)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await _connectionManager.GetConnectionAsync(cancellationToken);
 
         var command = new CommandDefinition(
             AuthQueries.RevokeDeviceSession,
@@ -227,7 +226,7 @@ internal sealed class AuthRepository : IAuthRepository
         string userId,
         CancellationToken cancellationToken = default)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await _connectionManager.GetConnectionAsync(cancellationToken);
 
         var command = new CommandDefinition(
             AuthQueries.GetUserDevices,
@@ -250,7 +249,7 @@ internal sealed class AuthRepository : IAuthRepository
         DateTime newIdleExpiresAtUtc,
         CancellationToken cancellationToken = default)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await _connectionManager.GetConnectionAsync(cancellationToken);
 
         var command = new CommandDefinition(
             AuthQueries.UpdateDeviceSessionActivity,

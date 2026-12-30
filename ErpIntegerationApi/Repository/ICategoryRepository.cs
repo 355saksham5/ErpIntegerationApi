@@ -11,7 +11,8 @@ public interface ICategoryRepository
 
     Task<Category?> GetByNameAsync(
         Guid tenantId,
-        string categoryName);
+        string categoryName,
+        IDbTransaction? transaction = null);
 
     Task<int> CreateAsync(
         Category category,

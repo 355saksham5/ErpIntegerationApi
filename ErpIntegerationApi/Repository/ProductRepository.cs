@@ -30,7 +30,7 @@ internal class ProductRepository : IProductRepository
         string productId,
         IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await GetConnectionAsync(transaction);
 
         return await connection.QueryFirstOrDefaultAsync<Product>(
             ProductQueries.GetById,
@@ -46,7 +46,7 @@ internal class ProductRepository : IProductRepository
         Product product,
         IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await GetConnectionAsync(transaction);
 
         return await connection.ExecuteAsync(
             ProductQueries.Create,
@@ -58,7 +58,7 @@ internal class ProductRepository : IProductRepository
         Product product,
         IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await GetConnectionAsync(transaction);
 
         var affectedRows = await connection.ExecuteAsync(
             ProductQueries.Update,
@@ -74,7 +74,7 @@ internal class ProductRepository : IProductRepository
         byte[] rowVersion,
         IDbTransaction? transaction = null)
     {
-        var connection = await _connectionManager.GetConnectionAsync();
+        var connection = await GetConnectionAsync(transaction);
 
         var affectedRows = await connection.ExecuteAsync(
             ProductQueries.Delete,
@@ -87,5 +87,18 @@ internal class ProductRepository : IProductRepository
             transaction: transaction);
 
         return affectedRows > 0;
+    }
+
+    private async Task<IDbConnection> GetConnectionAsync(
+        IDbTransaction? transaction = null)
+    {
+        if (transaction is not null)
+        {
+            return transaction.Connection
+                ?? throw new InvalidOperationException(
+                    "The supplied database transaction is not associated with an open connection.");
+        }
+
+        return await _connectionManager.GetConnectionAsync();
     }
 }

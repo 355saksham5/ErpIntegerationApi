@@ -26,7 +26,7 @@ public class TenantUserService : ITenantUserService
         _logger.LogInformation("Fetching tenant users. TenantId: {TenantId}, Page: {Page}, PageSize: {PageSize}",
             tenantId, page, pageSize);
 
-        return await _tenantUserRepository.GetAllUsersOfTenantAsync(tenantId, page, 
+        return await _tenantUserRepository.GetAllUsersOfTenantAsync(tenantId, page,
             pageSize, cancellationToken);
     }
 
@@ -37,7 +37,9 @@ public class TenantUserService : ITenantUserService
 
         _logger.LogInformation("Creating a new tenant user.");
 
-        var createdTenantUser = await _tenantUserRepository.CreateAsync(_mapper.Map<TenantUser>(request));
+        var createdTenantUser = await _tenantUserRepository.CreateAsync(
+            _mapper.Map<TenantUser>(request),
+            cancellationToken: cancellationToken);
 
         _logger.LogInformation("Tenant user created successfully.");
 
@@ -50,8 +52,10 @@ public class TenantUserService : ITenantUserService
         if (string.IsNullOrWhiteSpace(mobNo))
             throw new ArgumentException("Mobile number is required.");
 
-        if (string.IsNullOrWhiteSpace(tenantId.ToString()))
-            throw new ArgumentException("Tenant ID is required.");
+        if (tenantId == Guid.Empty)
+            throw new ArgumentException("Tenant ID is required.", nameof(tenantId));
+
+        ArgumentNullException.ThrowIfNull(request);
 
         var tenantUser = _mapper.Map<TenantUser>(request);
         tenantUser.UserId = mobNo;
@@ -59,7 +63,18 @@ public class TenantUserService : ITenantUserService
 
         _logger.LogInformation("Updating user details.");
 
-        await _tenantUserRepository.UpdateAsync(tenantUser);
+        var updatedRowVersion = await _tenantUserRepository.UpdateAsync(
+            tenantUser,
+            cancellationToken: cancellationToken);
+
+        if (updatedRowVersion is null)
+        {
+            _logger.LogWarning(
+                "Tenant user update did not modify a record. TenantId: {TenantId}, UserId: {UserId}",
+                tenantId,
+                mobNo);
+            return false;
+        }
 
         _logger.LogInformation("User updated successfully.");
 
@@ -70,11 +85,20 @@ public class TenantUserService : ITenantUserService
         byte[] rowVersion, CancellationToken? cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(mobNo))
-            throw new ArgumentException("Mobile number is required.");
+            throw new ArgumentException("Mobile number is required.", nameof(mobNo));
+
+        if (tenantId == Guid.Empty)
+            throw new ArgumentException("Tenant ID is required.", nameof(tenantId));
+
+        ArgumentNullException.ThrowIfNull(rowVersion);
 
         _logger.LogInformation("Deactivating tenant user.");
 
-        var result = await _tenantUserRepository.DeleteAsync(tenantId, mobNo, rowVersion);
+        var result = await _tenantUserRepository.DeleteAsync(
+            tenantId,
+            mobNo,
+            rowVersion,
+            cancellationToken: cancellationToken);
 
         if (result) _logger.LogInformation("User deleted successfully.");
 

@@ -2,24 +2,36 @@
 
 namespace ErpIntegerationApi.Infrastructure.Database;
 
-internal class SqlConnectionFactory : IDbConnectionFactory
+internal sealed class SqlConnectionFactory : IDbConnectionFactory
 {
     private readonly IConfiguration _configuration;
 
     public SqlConnectionFactory(IConfiguration configuration)
     {
-        _configuration = configuration;
+        _configuration = configuration
+            ?? throw new ArgumentNullException(nameof(configuration));
     }
 
-    public async Task<SqlConnection> CreateConnectionAsync()
+    /// <summary>
+    /// Creates an unopened SQL connection.
+    /// Opening and disposal are owned by DbConnectionManager.
+    /// </summary>
+    public Task<SqlConnection> CreateConnectionAsync(
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var connectionString =
             _configuration.GetConnectionString("DefaultConnection");
 
-        var connection = new SqlConnection(connectionString);
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "The 'DefaultConnection' connection string is not configured.");
+        }
 
-        await connection.OpenAsync();
-
-        return connection;
+        // Do not open the connection here. DbConnectionManager owns
+        // opening, reuse and disposal of the scoped connection.
+        return Task.FromResult(new SqlConnection(connectionString));
     }
 }
