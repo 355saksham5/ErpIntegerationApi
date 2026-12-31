@@ -11,6 +11,5 @@ public enum MetricEnum
     box = 6,
     jar = 7,
     laddi = 8,
-    hanger = 9,
-    cas = 10,
+    hanger = 9
 }

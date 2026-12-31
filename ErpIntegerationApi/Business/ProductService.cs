@@ -181,20 +181,37 @@ public sealed class ProductService : IProductService
                     "Product was modified or could not be found. Refresh and try again.");
             }
 
+            var oldDefaultMetric = existingProduct.DefaultMetric;
             var defaultMetric = ParseMetric(request.DefaultMetric);
             var possibleMetrics = ParseMetrics(request.PossibleMetrics);
             if (!possibleMetrics.Contains(defaultMetric))
                 possibleMetrics.Insert(0, defaultMetric);
 
-            // A null conversion list means this client did not submit conversion
-            // data. Preserve existing relationships for backward compatibility.
-            // An empty list explicitly removes all conversion relationships.
+            var existingConversions = (await _productUnitConversionRepository
+                .GetByProductAsync(tenantId, productId, dbTransaction)).ToList();
+
+            // Keep this product's own relationships when the client omits them.
+            // A supplied empty list explicitly removes all relationships.
             var conversions = request.UnitConversions is null
-                ? null
+                ? existingConversions
                 : NormalizeAndValidateConversions(
                     request.UnitConversions, defaultMetric, possibleMetrics);
 
+            var convertedReorderQuantity = ConvertProductQuantityIfMetricChanged(
+                existingProduct.ReorderQuantity,
+                oldDefaultMetric,
+                defaultMetric,
+                conversions);
+
+            if (oldDefaultMetric != defaultMetric)
+            {
+                await MigrateAllProductStockAsync(
+                    tenantId, productId, oldDefaultMetric, defaultMetric,
+                    conversions, dbTransaction, cancellationToken);
+            }
+
             ApplyProductChanges(existingProduct, request);
+            existingProduct.ReorderQuantity = convertedReorderQuantity;
 
             var updated = await _productRepository.UpdateAsync(
                 existingProduct, dbTransaction);
@@ -203,7 +220,7 @@ public sealed class ProductService : IProductService
                 throw new DBConcurrencyException(
                     "Product update failed because the product was modified.");
 
-            if (conversions is not null)
+            if (request.UnitConversions is not null)
             {
                 await ReplaceProductConversionsAsync(
                     tenantId, productId, conversions, dbTransaction, cancellationToken);
@@ -307,7 +324,23 @@ public sealed class ProductService : IProductService
 
             cancellationToken.ThrowIfCancellationRequested();
 
+            var oldDefaultMetric = existingProduct.DefaultMetric;
+
+            var existingConversions = (await _productUnitConversionRepository
+                .GetByProductAsync(tenantId, productId, dbTransaction)).ToList();
+
+            var effectiveConversions = requestedConversions is null
+                ? existingConversions
+                : requestedConversions;
+
+            var convertedReorderQuantity = ConvertProductQuantityIfMetricChanged(
+                existingProduct.ReorderQuantity,
+                oldDefaultMetric,
+                requestedDefaultMetric,
+                effectiveConversions);
+
             ApplyProductChanges(existingProduct, request.Product);
+            existingProduct.ReorderQuantity = convertedReorderQuantity;
 
             var productUpdated = await _productRepository.UpdateAsync(
                 existingProduct, dbTransaction);
@@ -333,6 +366,12 @@ public sealed class ProductService : IProductService
                     tenantId, productId, dbTransaction))
                 .ToDictionary(batch => batch.BatchId);
 
+            var submittedExistingBatchIds = requestedBatches
+                .Where(batch => batch.BatchId.HasValue &&
+                                batch.BatchId.Value != Guid.Empty)
+                .Select(batch => batch.BatchId!.Value)
+                .ToHashSet();
+
             foreach (var requestedBatch in requestedBatches)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -340,6 +379,7 @@ public sealed class ProductService : IProductService
                 if (!requestedBatch.BatchId.HasValue ||
                     requestedBatch.BatchId.Value == Guid.Empty)
                 {
+                    // New quantities are entered in the newly selected default metric.
                     await CreateBatchAndStockAsync(
                         tenantId, productId, requestedBatch, dbTransaction);
                     continue;
@@ -351,9 +391,33 @@ public sealed class ProductService : IProductService
                     throw new DBConcurrencyException(
                         $"Batch {batchId} does not exist for this product.");
 
+                var batchRequest = requestedBatch;
+
+                if (oldDefaultMetric != requestedDefaultMetric)
+                {
+                    // Existing quantities were loaded before the metric change,
+                    // so convert them from the previous default metric.
+                    batchRequest = CloneBatchRequestWithQuantity(
+                        requestedBatch,
+                        ProductMetricConversionCalculator.ConvertQuantity(
+                            requestedBatch.AvailableQuantity,
+                            oldDefaultMetric,
+                            requestedDefaultMetric,
+                            effectiveConversions));
+                }
+
                 await UpdateBatchAndStockAsync(
                     tenantId, productId, existingBatch,
-                    requestedBatch, dbTransaction);
+                    batchRequest, dbTransaction);
+            }
+
+            // Migrate stocks for batches not included in the submitted edit.
+            if (oldDefaultMetric != requestedDefaultMetric)
+            {
+                await MigrateUnsubmittedProductStockAsync(
+                    tenantId, productId, submittedExistingBatchIds,
+                    oldDefaultMetric, requestedDefaultMetric,
+                    effectiveConversions, dbTransaction, cancellationToken);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -381,6 +445,105 @@ public sealed class ProductService : IProductService
         {
             await RollbackSafelyAsync("updating product inventory", productId);
             throw;
+        }
+    }
+
+    private static UpdateProductBatchInventoryRequestDto CloneBatchRequestWithQuantity(
+        UpdateProductBatchInventoryRequestDto source,
+        decimal availableQuantity)
+    {
+        return new UpdateProductBatchInventoryRequestDto
+        {
+            BatchId = source.BatchId,
+            ExpiryDate = source.ExpiryDate,
+            PurchaseDate = source.PurchaseDate,
+            Weight = source.Weight,
+            Mrp = source.Mrp,
+            CostPrice = source.CostPrice,
+            AvailableQuantity = availableQuantity,
+            RowVersion = source.RowVersion,
+            StockRowVersion = source.StockRowVersion
+        };
+    }
+
+    private static decimal ConvertProductQuantityIfMetricChanged(
+        decimal quantity,
+        MetricEnum oldDefaultMetric,
+        MetricEnum newDefaultMetric,
+        IReadOnlyCollection<ProductUnitConversion> conversions)
+    {
+        if (oldDefaultMetric == newDefaultMetric)
+            return quantity;
+
+        return ProductMetricConversionCalculator.ConvertQuantity(
+            quantity, oldDefaultMetric, newDefaultMetric, conversions);
+    }
+
+    private async Task MigrateAllProductStockAsync(
+        Guid tenantId,
+        string productId,
+        MetricEnum oldDefaultMetric,
+        MetricEnum newDefaultMetric,
+        IReadOnlyCollection<ProductUnitConversion> conversions,
+        IDbTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var stocks = (await _stocksRepository.GetByProductAsync(
+            tenantId, productId, transaction)).ToList();
+
+        foreach (var snapshot in stocks)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var stock = await _stocksRepository.GetForUpdateAsync(
+                tenantId, productId, snapshot.BatchId, transaction);
+
+            if (stock is null)
+                throw new DBConcurrencyException(
+                    $"Stock for batch {snapshot.BatchId} no longer exists. Refresh and try again.");
+
+            stock.AvailableQuantity = ProductMetricConversionCalculator.ConvertQuantity(
+                stock.AvailableQuantity, oldDefaultMetric, newDefaultMetric, conversions);
+
+            if (!await _stocksRepository.UpdateQuantityAsync(stock, transaction))
+                throw new DBConcurrencyException(
+                    $"Stock for batch {stock.BatchId} changed during metric migration. Refresh and try again.");
+        }
+    }
+
+    private async Task MigrateUnsubmittedProductStockAsync(
+        Guid tenantId,
+        string productId,
+        IReadOnlySet<Guid> submittedBatchIds,
+        MetricEnum oldDefaultMetric,
+        MetricEnum newDefaultMetric,
+        IReadOnlyCollection<ProductUnitConversion> conversions,
+        IDbTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var stocks = (await _stocksRepository.GetByProductAsync(
+            tenantId, productId, transaction)).ToList();
+
+        foreach (var snapshot in stocks)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (submittedBatchIds.Contains(snapshot.BatchId))
+                continue;
+
+            var stock = await _stocksRepository.GetForUpdateAsync(
+                tenantId, productId, snapshot.BatchId, transaction);
+
+            if (stock is null)
+                throw new DBConcurrencyException(
+                    $"Stock for batch {snapshot.BatchId} no longer exists. Refresh and try again.");
+
+            stock.AvailableQuantity = ProductMetricConversionCalculator.ConvertQuantity(
+                stock.AvailableQuantity, oldDefaultMetric, newDefaultMetric, conversions);
+
+            if (!await _stocksRepository.UpdateQuantityAsync(stock, transaction))
+                throw new DBConcurrencyException(
+                    $"Stock for batch {stock.BatchId} changed during metric migration. Refresh and try again.");
         }
     }
 

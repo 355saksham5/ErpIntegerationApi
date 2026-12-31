@@ -1,4 +1,6 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using ErpIntegerationApi.Models.Internal;
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace ErpIntegerationApi.Models.Dtos;
 
@@ -42,6 +44,15 @@ public sealed class BillImportExistingProductDto
 
     public string ProductName { get; set; } = string.Empty;
 
+    // Canonical inventory metric configuration for the matched tenant product.
+    [Required]
+    [MetricEnumValue]
+    public string DefaultMetric { get; set; } = string.Empty;
+
+    [Required]
+    [MetricEnumList]
+    public List<string> PossibleMetrics { get; set; } = [];
+
     public string MatchStatus { get; set; } = "Existing";
 
     public decimal? MatchConfidence { get; set; }
@@ -82,8 +93,27 @@ public sealed class BillImportExistingBatchDto
 
     public decimal InvoiceQuantity { get; set; }
 
-    // Unit printed on the supplier invoice; quantity is converted to the product default metric for stock.
-    public string? InvoiceMetric { get; set; }
+    // Canonical metric printed on the supplier invoice.
+    [Required]
+    [MetricEnumValue]
+    public string InvoiceMetric { get; set; } = string.Empty;
+
+    // Canonical product metric in which inventory stock is maintained.
+    [Required]
+    [MetricEnumValue]
+    public string InventoryMetric { get; set; } = string.Empty;
+
+    // Backend-calculated conversion from InvoiceMetric to InventoryMetric.
+    [Range(typeof(decimal), "0.000001", "999999999999.999999")]
+    public decimal ConversionRateToInventoryMetric { get; set; } = 1m;
+
+    // Backend-calculated quantity in InventoryMetric.
+    [Range(typeof(decimal), "0", "999999999999.999999")]
+    public decimal ConvertedQuantity { get; set; }
+
+    // Verified, NotRequired or RequiresReview.
+    [Required]
+    public string ConversionStatus { get; set; } = "NotRequired";
 
     public decimal AfterStockQuantity { get; set; }
 
@@ -110,15 +140,20 @@ public sealed class BillImportExistingBatchDto
 
     public string? WeightUnit { get; set; }
 
-    // Packaging interpretation.
+    // Legacy extraction details retained for backend compatibility only.
+    [JsonIgnore]
     public decimal? PackQuantity { get; set; }
 
+    [JsonIgnore]
     public string? PackUnit { get; set; }
 
+    [JsonIgnore]
     public string? MetricRelationship { get; set; }
 
+    [JsonIgnore]
     public string? PackagingEvidence { get; set; }
 
+    [JsonIgnore]
     public decimal? PackagingConfidence { get; set; }
 
     // MRP comparison.
@@ -159,8 +194,12 @@ public sealed class BillImportNewProductDto
     // Product setup fields.
     public string ProductName { get; set; } = string.Empty;
 
+    [Required]
+    [MetricEnumValue]
     public string DefaultMetric { get; set; } = "pcs";
 
+    [Required]
+    [MetricEnumList]
     public List<string> PossibleMetrics { get; set; } = [];
 
     /// <summary>
@@ -201,21 +240,40 @@ public sealed class BillImportNewProductDto
     // Initial inventory and batch information.
     public decimal InitialQuantity { get; set; }
 
-    // Unit in which the supplier invoice quantity was supplied.
+    // Canonical metric in which the supplier invoice quantity was supplied.
+    [Required]
+    [MetricEnumValue]
     public string InitialMetric { get; set; } = string.Empty;
+
+    // Backend-calculated conversion from InitialMetric to DefaultMetric.
+    [Range(typeof(decimal), "0.000001", "999999999999.999999")]
+    public decimal InitialConversionRateToDefaultMetric { get; set; } = 1m;
+
+    [Range(typeof(decimal), "0", "999999999999.999999")]
+    public decimal ConvertedInitialQuantity { get; set; }
+
+    // Verified, NotRequired or RequiresReview.
+    [Required]
+    public string InitialConversionStatus { get; set; } = "NotRequired";
 
     public decimal? Weight { get; set; }
 
     public string? WeightUnit { get; set; }
 
+    // Legacy extraction details retained for backend compatibility only.
+    [JsonIgnore]
     public decimal? PackQuantity { get; set; }
 
+    [JsonIgnore]
     public string? PackUnit { get; set; }
 
+    [JsonIgnore]
     public string? MetricRelationship { get; set; }
 
+    [JsonIgnore]
     public string? PackagingEvidence { get; set; }
 
+    [JsonIgnore]
     public decimal? PackagingConfidence { get; set; }
 
     public DateTime? PurchaseDate { get; set; }
@@ -244,6 +302,15 @@ public sealed class BillImportProductMatchAlternativeDto
     public string ProductId { get; set; } = string.Empty;
 
     public string ProductName { get; set; } = string.Empty;
+
+    // Canonical inventory metric configuration for this candidate product.
+    [Required]
+    [MetricEnumValue]
+    public string DefaultMetric { get; set; } = string.Empty;
+
+    [Required]
+    [MetricEnumList]
+    public List<string> PossibleMetrics { get; set; } = [];
 
     // Expected range: 0 to 1.
     public decimal Confidence { get; set; }
@@ -290,7 +357,9 @@ public sealed class BillImportInvoiceLineDto
     // Total physical quantity including identified free quantity.
     public decimal Quantity { get; set; }
 
-    public string? Unit { get; set; }
+    [Required]
+    [MetricEnumValue]
+    public string Unit { get; set; } = string.Empty;
 
     public DateTime? PurchaseDate { get; set; }
 
@@ -306,14 +375,20 @@ public sealed class BillImportInvoiceLineDto
 
     public string? CategoryEvidence { get; set; }
 
+    // Legacy extraction details retained for backend compatibility only.
+    [JsonIgnore]
     public decimal? PackQuantity { get; set; }
 
+    [JsonIgnore]
     public string? PackUnit { get; set; }
 
+    [JsonIgnore]
     public string? MetricRelationship { get; set; }
 
+    [JsonIgnore]
     public string? PackagingEvidence { get; set; }
 
+    [JsonIgnore]
     public decimal? PackagingConfidence { get; set; }
 
     public decimal? Mrp { get; set; }
@@ -392,10 +467,26 @@ public sealed class ConfirmExistingProductImportDto
     // Backend validates against the saved preview and tenant.
     public string ProductId { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Canonical metrics approved by the admin for this existing product.
+    /// The default inventory metric must remain included. The backend validates
+    /// and persists additions in the same transaction as the bill import.
+    /// </summary>
+    public List<string> PossibleMetrics { get; set; } = [];
+
     // Retained for request compatibility.
     // The confirmation service must ignore this field.
     // Existing product margins are never modified by onboarding.
     public BillImportMarginDto? Margins { get; set; }
+
+    /// <summary>
+    /// Explicit conversion rules approved by the admin for this existing product.
+    /// The backend must validate these rules against the tenant-owned product,
+    /// reject conflicting or duplicate relationships, and persist them in the
+    /// same transaction as the bill import before calculating stock quantities.
+    /// No conversion rate may be inferred by the AI or frontend.
+    /// </summary>
+    public List<ProductUnitConversionDto> UnitConversions { get; set; } = [];
 
     public List<ConfirmBatchImportDto> Batches { get; set; } = [];
 }
@@ -415,9 +506,9 @@ public sealed class ConfirmBatchImportDto
     [Range(typeof(decimal), "0.000001", "999999999")]
     public decimal InvoiceQuantity { get; set; }
 
-    // Original supplier invoice unit. Stock is persisted in the product default metric.
+    // Canonical supplier invoice metric. Stock is persisted in the product default metric.
     [Required]
-    [StringLength(50)]
+    [MetricEnumValue]
     public string InvoiceMetric { get; set; } = string.Empty;
 
     public DateTime? PurchaseDate { get; set; }
@@ -460,8 +551,11 @@ public sealed class ConfirmNewProductImportDto
     public string ProductName { get; set; } = string.Empty;
 
     [Required]
+    [MetricEnumValue]
     public string DefaultMetric { get; set; } = "pcs";
 
+    [Required]
+    [MetricEnumList]
     public List<string> PossibleMetrics { get; set; } = [];
 
     /// <summary>
@@ -483,7 +577,7 @@ public sealed class ConfirmNewProductImportDto
 
     // Original invoice unit for the initial quantity.
     [Required]
-    [StringLength(50)]
+    [MetricEnumValue]
     public string InitialMetric { get; set; } = string.Empty;
 
     public DateTime? PurchaseDate { get; set; }
@@ -502,4 +596,62 @@ public sealed class ConfirmNewProductImportDto
     // Margins are required only for genuinely new products.
     [Required]
     public BillImportMarginDto Margins { get; set; } = new();
+}
+
+
+/// <summary>
+/// Validates that a string is an exact canonical name from MetricEnum.
+/// Keeps the existing string-based JSON API contract while preventing
+/// unsupported or numeric metric values from entering API models.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Parameter)]
+public sealed class MetricEnumValueAttribute : ValidationAttribute
+{
+    public override bool IsValid(object? value)
+    {
+        if (value is not string metricName || string.IsNullOrWhiteSpace(metricName))
+            return false;
+
+        return Enum.GetNames<MetricEnum>().Contains(
+            metricName,
+            StringComparer.Ordinal);
+    }
+
+    public override string FormatErrorMessage(string name)
+    {
+        var supportedMetrics = string.Join(", ", Enum.GetNames<MetricEnum>());
+        return $"{name} must be one of the supported inventory metrics: {supportedMetrics}.";
+    }
+}
+
+/// <summary>
+/// Validates that every string in a metric collection is an exact canonical
+/// MetricEnum name and that the collection contains no duplicates.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Parameter)]
+public sealed class MetricEnumListAttribute : ValidationAttribute
+{
+    public override bool IsValid(object? value)
+    {
+        if (value is not IEnumerable<string> metrics)
+            return value is null;
+
+        var allowedMetrics = new HashSet<string>(
+            Enum.GetNames<MetricEnum>(),
+            StringComparer.Ordinal);
+
+        var suppliedMetrics = metrics.ToList();
+
+        return suppliedMetrics.All(metric =>
+                   !string.IsNullOrWhiteSpace(metric) &&
+                   allowedMetrics.Contains(metric))
+               && suppliedMetrics.Distinct(StringComparer.Ordinal).Count()
+                   == suppliedMetrics.Count;
+    }
+
+    public override string FormatErrorMessage(string name)
+    {
+        var supportedMetrics = string.Join(", ", Enum.GetNames<MetricEnum>());
+        return $"{name} must contain unique values from the supported inventory metrics: {supportedMetrics}.";
+    }
 }
