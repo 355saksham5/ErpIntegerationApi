@@ -57,35 +57,63 @@ public sealed class BillDocumentExtractor : IBillDocumentExtractor
             document,
             cancellationToken);
 
-        var metricMappingExamples = """
-                                    Examples of invoice unit normalization:
-
-                                    - Piece, Pieces, PC, PCS, Pcs, Nos, No. -> pcs
-                                    - Kilogram, Kilograms, KG, KGS -> kg
-                                    - Gram, Grams, GM, GMS -> g
-                                    - Dozen, Dozens, DOZ -> dozen
-                                    - Box, Boxes -> box
-                                    - Bag, Bags, katta -> bag
-                                    - Jar, Jars -> jar
-                                    - Case, Cases, Carton, Cartons, petti -> petti
-
-                                    These are normalization examples, not a hardcoded list
-                                    of supported metrics.
-                                    Always return the exact matching value from the
-                                    supported MetricEnum values.
-                                    Never invent an enum value or silently default to pcs.
-                                    If no valid mapping exists, return the original unit
-                                    for manual review.
-                                    """;
-
-        var supportedMetricValues = string.Join(", ", Enum.GetNames<MetricEnum>());
-
-        var supportedMetrics = string.Join(", ", supportedMetricValues);
+        // Build the allowed metric list from the enum so the prompt cannot
+        // drift from the backend's authoritative inventory metric contract.
+        var supportedMetrics = string.Join(", ", Enum.GetNames<MetricEnum>());
 
         var metricInstructions = $"""
-                                  Supported MetricEnum values: {supportedMetrics}
+                                  Allowed canonical MetricEnum values (and only these values):
+                                  {supportedMetrics}
 
-                                  {metricMappingExamples}
+                                  Interpret invoice terminology semantically. Do not rely on
+                                  an exhaustive synonym dictionary or require the invoice
+                                  wording to match an enum name.
+
+                                  Use the complete invoice context to infer the inventory
+                                  metric that best represents the quantity being billed or
+                                  received. Consider supplier abbreviations, regional terms,
+                                  spelling variations, product descriptions, table headings,
+                                  pack sizes, quantities, and relationships stated elsewhere
+                                  in the document.
+
+                                  You have flexibility to interpret unfamiliar terminology,
+                                  but you have NO flexibility to create a metric. The Unit
+                                  output must always be exactly one of the allowed canonical
+                                  MetricEnum values above. Never return the original
+                                  unsupported wording, a translated term, or a new value.
+
+                                  Select the closest defensible enum value when terminology
+                                  is unfamiliar. If the evidence is genuinely ambiguous,
+                                  still select the best-supported allowed enum value and add
+                                  a concise line warning explaining the ambiguity so the
+                                  administrator can review it. Do not silently choose pcs
+                                  merely because the unit is unclear.
+
+                                  Distinguish the invoice inventory metric from packaging
+                                  details and product weight. PackUnit may describe an inner
+                                  package (for example packet, sachet, bottle or piece), and
+                                  WeightUnit may describe a weight measurement. Neither
+                                  should replace Unit unless it is also the actual metric
+                                  associated with the invoice quantity.
+
+                                  Do not invent pack conversions or metric relationships.
+                                  Only state a relationship when the invoice provides
+                                  sufficient evidence. A packaging term does not by itself
+                                  prove how many inventory units it contains.
+
+                                  Examples of semantic interpretation (illustrative, not
+                                  exhaustive):
+                                  - When the invoice quantity column explicitly says CBB
+                                    (including headings such as "Qty in CBB"), interpret
+                                    that shared invoice quantity unit as petti for every
+                                    applicable line. Do not substitute box for CBB.
+                                  - When the invoice explicitly says carton/case and does
+                                    not provide a more specific unit convention, use petti
+                                    only when the document context supports that meaning.
+                                  - Packet/piece terminology may represent pcs.
+                                  - Weight-based quantities should use kg or g as appropriate.
+                                  - Select box, bag, jar, dozen, laddi or hanger when that
+                                    is the best-supported inventory metric.
                                   """;
 
         var systemPrompt = $$"""
@@ -167,19 +195,26 @@ public sealed class BillDocumentExtractor : IBillDocumentExtractor
                - This list is generated directly from the backend MetricEnum.
                  Treat it as the authoritative and complete list of supported
                  canonical values. Do not use a hardcoded or assumed list.
-               - Return the matching canonical enum value exactly as listed
-                 above when the invoice unit is an exact match or a clear
-                 spelling/abbreviation variation of that metric.
+               - Follow the semantic interpretation rules in the metric
+                 instructions above. The invoice wording does not need to be
+                 an exact spelling or abbreviation of the selected enum value.
                - Use the complete document context, including row text,
-                 column headings, shared table conventions, and notes, to
-                 identify the invoice quantity unit.
-               - Do not map an unsupported or ambiguous unit to a different
-                 supported metric merely to force a match. If no supported
-                 metric can be identified confidently, preserve the invoice
-                 unit wording so the backend can flag it for admin correction.
-               - Do not use WeightUnit or PackUnit as the invoice quantity
-                 unit.
-               - Return null only when the invoice unit cannot be determined.
+                 column headings, shared table conventions, product details,
+                 packaging information and notes, to infer the closest
+                 defensible inventory metric.
+               - Unit MUST be exactly one of the allowed canonical
+                 MetricEnum values. Never return an unsupported raw unit,
+                 translated wording, or invented metric.
+               - When the evidence is ambiguous, choose the best-supported
+                 allowed enum value and add a concise warning for admin review.
+                 Do not default to pcs solely because the unit is unclear.
+               - Do not confuse the inventory metric with PackUnit or
+                 WeightUnit. Packaging and weight units must remain separate
+                 unless the invoice clearly establishes that they are also
+                 the unit associated with the invoice quantity.
+               - Do not invent pack conversions or metric relationships.
+               - Return null only when there is no defensible way to identify
+                 the invoice quantity unit from the document.
 
             5. CategoryName
                - Extract a category or product group suggested by the
@@ -382,8 +417,43 @@ public sealed class BillDocumentExtractor : IBillDocumentExtractor
         var result = DeserializeExtraction(response);
 
         ValidateExtraction(result);
+        ApplyExplicitDocumentUnitConventions(result);
 
         return result;
+    }
+
+    /// <summary>
+    /// Applies explicit document-wide invoice quantity conventions after AI
+    /// extraction. A shared CBB quantity header is authoritative for every
+    /// extracted line because the header applies to the complete item column.
+    /// This does not change ordinary Box units on invoices without that header.
+    /// </summary>
+    private static void ApplyExplicitDocumentUnitConventions(
+        BillDocumentExtractionDto result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        var documentUnitEvidence = result.DocumentContext.TableHeaders
+            .Concat(result.DocumentContext.SharedConventions)
+            .Concat(result.DocumentContext.RelevantNotes)
+            .Append(result.DocumentContext.LayoutSummary ?? string.Empty);
+
+        var hasCbbQuantityHeader = documentUnitEvidence.Any(
+            evidence => !string.IsNullOrWhiteSpace(evidence) &&
+                        evidence.Contains("CBB", StringComparison.OrdinalIgnoreCase));
+
+        if (!hasCbbQuantityHeader || result.Items.Count == 0)
+            return;
+
+        foreach (var item in result.Items)
+        {
+            // CBB is the explicit shared invoice quantity unit in this document
+            // convention and maps to the application's canonical petti metric.
+            item.Unit = MetricEnum.petti.ToString();
+        }
+
+        result.DocumentContext.SharedConventions.Add(
+            "The invoice quantity column is labelled CBB; all invoice line units are normalized to petti.");
     }
 
     private static async Task<byte[]> ReadDocumentAsync(
